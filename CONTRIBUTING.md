@@ -43,6 +43,7 @@ Documentation should be:
 - written in simple English
 - focused on Apple Silicon / ARM64 compatibility when relevant
 
+Start with the [lab authoring template](docs/education/templates/lab-authoring.md).
 Each lab should include:
 
 - learning outcome
@@ -55,12 +56,17 @@ Each lab should include:
 
 ## Testing Before Commit
 
-From the repository root, run:
+From the repository root, use Python 3.10 or newer for the education checks. The
+example keeps the regression environment outside the working tree.
 
 ```bash
 git status
 bash -n scripts/validate-lab.sh
 bash scripts/validate-lab.sh
+python3 -m venv "${TMPDIR:-/tmp}/arm-secnet-validation-venv"
+source "${TMPDIR:-/tmp}/arm-secnet-validation-venv/bin/activate"
+python3 -m pip install -r scripts/validation-requirements.txt
+bash scripts/test-validation.sh
 git diff --check
 ```
 
@@ -76,9 +82,18 @@ the event's before and after commits, covering the net changes across the push.
 An invalid or unavailable comparison fails the check. The local `git diff --check`
 above checks unstaged changes. Use `git diff --cached --check` for staged changes.
 
-Run `bash scripts/test-validation.sh` to exercise the validator and CI comparison
-script in temporary fixtures. The suite requires Git, Bash, standard shell utilities
-and a supported SHA-256 utility.
+The regression suite exercises the validator, CI comparison script, education
+checks and Lab 02 review with disposable fixtures. Its case count is separate
+from the 29 file checks and 13 screenshot hashes in the original validator.
+It runs locally and in GitHub Actions with Git, Bash, standard shell utilities,
+a supported SHA-256 utility and the pinned Markdown parser dependency.
+
+`python3 scripts/validate-education.py` checks for body text in the seven ARM-P01
+education pages and the approved roadmap. It parses Markdown links and images in
+tracked and unignored untracked `.md` files, including reference, titled and
+multiline destinations. It checks exact repository paths and generated Markdown
+heading fragments. Raw HTML links and custom anchors, non-Markdown fragments,
+and external URLs are outside the check's scope.
 
 These checks cover repository files, screenshot bytes and committed whitespace.
 Lab 03 runtime evidence is limited to the recorded Ubuntu 26.04 LTS aarch64 VM

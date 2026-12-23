@@ -1,6 +1,17 @@
 # Lab 03 — SentinelLite AI Local CLI and Static Dashboard
 
-## 1. Purpose
+**Optional · 45–60 minutes after Labs 01 and 02, with prerequisites prepared**
+
+See the [learner guide](../education/learner-guide.md) for the core path and submission
+instructions.
+
+## 1. Purpose and Learning Objectives
+
+After completing this lab, you should be able to:
+
+- record the provenance of a local SentinelLite install and interpret readiness results
+- review the generated JSON and identify its synthetic inputs and example alerts
+- export static HTML and explain how its displayed results relate to the saved report
 
 This ARM-SecNet V1.1 documentation addition describes an optional SentinelLite AI demo
 inside the Ubuntu ARM64 lab VM. ARM-SecNet provides the Apple Silicon / UTM / ARM64 lab
@@ -219,7 +230,18 @@ authorized local shared folder is already configured, you may copy only the synt
 view of VM-generated output; it does not demonstrate browser rendering inside the VM.
 Do not start a server or expose the VM to obtain a screenshot.
 
-## 7. Evidence Checklist
+## 7. Evidence and Completion
+
+Record the run in the [student worksheet](../education/templates/student-worksheet.md)
+and summarize it in the [investigation report](../education/templates/investigation-report.md).
+Apply the [evidence checklist](../education/templates/evidence-checklist.md) before sharing.
+
+Complete one installation path, review readiness and any warnings, generate and review
+the synthetic JSON, and export local HTML. If the installed version or number of
+reports or alerts differs from the expected result, document the difference and
+investigate it using the troubleshooting section. Record any skipped browser view
+separately. The [assessment rubric](../education/templates/assessment-rubric.md)
+can be used for optional feedback.
 
 - [ ] Record date, VM OS, architecture, Python version, and UTM Shared/NAT setup.
 - [ ] Record the ARM-SecNet branch/commit and the chosen SentinelLite installation path:
@@ -228,7 +250,7 @@ Do not start a server or expose the VM to obtain a screenshot.
 - [ ] Capture `doctor` results, including any warnings or failures.
 - [ ] Capture `demo` output and identify the report as synthetic.
 - [ ] Capture `reports list` and `reports show` for that generated JSON report.
-- [ ] Capture dashboard export success and the local HTML view, noting the viewing host.
+- [ ] Capture dashboard export success and, if viewed, the local HTML view and viewing host.
 - [ ] Record command outcomes and any limitations; do not mark skipped steps as passed.
 - [ ] Review evidence before sharing and redact personal paths or host identifiers.
 
@@ -240,12 +262,26 @@ when recording its provenance. The source-tag path has a detached HEAD; the whee
 has no SentinelLite checkout and uses the artifact provenance instead.
 Do not copy real host reports into either repository.
 
-## 8. Expected Screenshots
+## 8. Reflection Questions
 
-For a repeat run, capture eight images: VM prerequisites; SentinelLite installation/command
-availability; doctor; synthetic demo; JSON report review; dashboard export in the terminal;
-browser summary; and browser alerts/report table. The evidence record links all eight
-screenshots from the recorded run. Existing V1.0 screenshots remain separate from Lab 03.
+1. Which evidence identifies your exact installation? Which details identify the VM?
+2. What did `doctor` check, and what did any warning mean for this run?
+3. How do the synthetic JSON results relate to the static HTML? What can you conclude
+   from the CLI and export if you could not view the dashboard in a browser?
+
+### Screenshots for a Repeat Runtime Evidence Record
+
+For a full repeat runtime evidence record, use the following eight reference captures.
+The historical evidence record links all eight screenshots from the recorded run.
+
+1. VM prerequisites
+2. SentinelLite installation and command availability
+3. Doctor results
+4. Synthetic demo output
+5. JSON report review
+6. Terminal dashboard export
+7. Browser summary
+8. Browser alerts and report table
 
 ## 9. Troubleshooting
 

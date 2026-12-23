@@ -1,5 +1,8 @@
 # Lecturer Summary — ARM-SecNet
 
+For class preparation, session plans and assessment, use the
+[ARM-P01 Instructor Start Guide](education/instructor-guide.md).
+
 ## Project Title
 
 **ARM-SecNet**

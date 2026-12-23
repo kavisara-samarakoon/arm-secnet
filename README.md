@@ -12,6 +12,19 @@ Current validation result: **29 passed, 0 warnings, 0 failures**
 
 ---
 
+## Start Learning or Teaching
+
+The ARM-P01 development pack organizes the published labs into a guided learning
+path. Begin with [the learner guide](docs/education/learner-guide.md) for setup,
+Lab 01, Lab 02 and evidence submission. SentinelLite AI is a separate, optional
+Lab 03 extension.
+
+Use the [instructor guide](docs/education/instructor-guide.md) to plan sessions,
+review evidence and assess student work with the
+[reusable rubric](docs/education/templates/assessment-rubric.md).
+
+---
+
 ## Project Purpose
 
 Many cybersecurity and networking learning resources are still designed around x86 systems, VirtualBox, VMware, and older lab setups. Students using Apple Silicon Macs often face ARM64 compatibility issues when building cybersecurity labs.
@@ -302,6 +315,16 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 ## Quick Navigation
 
+### Education Pack
+
+- [Learner Start Guide](docs/education/learner-guide.md)
+- [Instructor Start Guide](docs/education/instructor-guide.md)
+- [Student Worksheet](docs/education/templates/student-worksheet.md)
+- [Investigation Report](docs/education/templates/investigation-report.md)
+- [Evidence Checklist](docs/education/templates/evidence-checklist.md)
+- [Assessment Rubric](docs/education/templates/assessment-rubric.md)
+- [Lab Authoring Template](docs/education/templates/lab-authoring.md)
+
 ### Core Documentation
 
 - [Project Overview](docs/overview.md)
@@ -317,7 +340,7 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 - [Lab 01 — Linux Baseline Investigation](docs/labs/lab-01-linux-baseline.md)
 - [Lab 02 — Authentication Log Analysis](docs/labs/lab-02-auth-log-analysis.md)
-- [Lab 03 — SentinelLite AI Local CLI and Static Dashboard](docs/labs/lab-03-sentinellite-dashboard.md)
+- [Lab 03 — SentinelLite AI Local CLI and Static Dashboard (optional)](docs/labs/lab-03-sentinellite-dashboard.md)
 
 ### Evidence and Demo
 
@@ -341,8 +364,8 @@ reports 29 required files present and 13 of 13 historical screenshot hashes veri
 The validator checks repository files and screenshot integrity. It does not install
 or run SentinelLite or perform a fresh ARM64 VM validation.
 
-GitHub Actions runs the validator and checks the committed change range for
-whitespace on pull requests and pushes to `main`. See
+GitHub Actions runs the validator, regression suite and committed whitespace
+check on pull requests and pushes to `main`. See
 [Testing Before Commit](CONTRIBUTING.md#testing-before-commit) for local checks
 and comparison details.
 
@@ -432,6 +455,11 @@ arm-secnet/
 │   ├── topology.md
 │   ├── lecturer-summary.md
 │   ├── v1-test-notes.md
+│   ├── roadmap.md
+│   ├── education/
+│   │   ├── learner-guide.md
+│   │   ├── instructor-guide.md
+│   │   └── templates/
 │   ├── demo/
 │   │   └── v1-demo-script.md
 │   ├── evidence/
@@ -496,24 +524,13 @@ https://github.com/kavisara-samarakoon/arm-secnet/releases/tag/v1.0.0-docs-mvp
 
 ## Project Direction
 
-ARM-SecNet will stay small, practical, and defensive.
+V2.0 is planned as a complete local-first defensive cybersecurity and networking
+training product for Apple Silicon and ARM64 Linux. SentinelLite AI remains an
+optional integration, and the core learning path requires no paid cloud services.
 
-V1 created the foundation with setup guides, two tested labs, evidence, validation, and a demo flow.
-
-V1.1 added the optional SentinelLite dashboard lab and public release workflow.
-
-Future versions may add more advanced defensive labs only after the current documentation and learning experience remain stable.
-
-Possible future improvements include:
-
-- process observation lab
-- network visibility lab
-- firewall basics lab
-- packet capture basics
-- cleaner Ubuntu Server ARM64 test evidence
-- learner worksheet and findings report templates
-- validation improvements
-- additional VM runs and reviewed evidence beyond the one recorded SentinelLite dashboard run
+ARM-P01, Education Pack and Product Foundation, is authorized for development.
+ARM-C0, the Azure/Terraform extension, is paused. See the [V2.0 roadmap](docs/roadmap.md)
+for the four development batches and their acceptance criteria.
 
 ---
 

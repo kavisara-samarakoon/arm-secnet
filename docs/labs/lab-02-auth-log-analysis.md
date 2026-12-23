@@ -1,6 +1,8 @@
 # Lab 02 — Authentication Log Analysis
 
-**Defensive security labs for Apple Silicon — from zero setup to first investigation.**
+**Required · 45–60 minutes after Lab 01**
+
+Use the [learner guide](../education/learner-guide.md) for the core learning path and submission instructions.
 
 ## Lab Purpose
 
@@ -8,19 +10,19 @@ This lab introduces defensive authentication log analysis on the ARM-SecNet V1 L
 
 The goal is to review existing evidence and report what it shows. Do not create suspicious activity or change the system to produce events.
 
-## Learning Outcome
+## Learning Objectives
 
 After completing this lab, the learner should be able to:
 
 - locate authentication records on Ubuntu or Debian
-- review recent login activity
-- distinguish failed attempts from successful events
+- record an investigation period and distinguish retained coverage from evidence reviewed
+- distinguish attempts, authentication outcomes and session activity
 - review recorded `sudo` usage
 - compare usernames in logs with known local accounts
 - identify patterns that require further defensive investigation
 - preserve important context in a short findings report
 
-## Required Environment
+## Prerequisites
 
 You need:
 
@@ -29,8 +31,8 @@ You need:
 - Ubuntu Server ARM64 or Debian ARM64
 - UTM Shared/NAT networking
 - a lab account with permission to read system logs using `sudo`
-- a terminal inside the VM
-- completed notes from Lab 01, if available
+- a Bash terminal, Python 3.10 or newer, and a copy of this repository inside the VM
+- completed baseline and report from [Lab 01](lab-01-linux-baseline.md)
 - a text file or notebook for recording evidence
 
 Log contents depend on the distribution, installed services, and activity that has occurred. It is normal for a new VM to contain only a small number of authentication events.
@@ -60,49 +62,85 @@ You need to establish:
 4. whether administrative commands were run by the expected user
 5. which evidence must be preserved for follow-up
 
-Record observations before making any changes to accounts, services, or logs.
+Keep the VM configuration and source logs intact while collecting evidence.
 
-## Step 1: Identify Authentication Log Location
+## Step 1: Fix the Review Window and Check Log Coverage
 
-Ubuntu and Debian commonly store authentication events in:
+For an **assigned** window, enter both UTC bounds from your instructor. For a
+**self-selected** window, start at the time recorded in your Lab 01 baseline.
+If that time or its zone is unknown, choose a start within the preceding 24 hours
+and record the baseline uncertainty. Enter your chosen end, or leave it blank
+to use the collection start time as the cutoff for a self-selected window.
+Convert a local bound to UTC with its original offset. For example,
+`date -u -d '2026-12-23 10:00:00 +0100' +%Y-%m-%dT%H:%M:%SZ` gives
+`2026-12-23T09:00:00Z`. Use a start earlier than the end.
 
-```text
-/var/log/auth.log
-```
-
-Try reviewing the most recent entries:
-
-```bash
-sudo tail -n 50 /var/log/auth.log
-```
-
-Expected observations:
-
-- Recent events appear in time order, with the newest entries near the end.
-- Entries may include a timestamp, hostname, process name, process ID, username, and event message.
-- The exact fields and messages depend on the distribution and active services.
-- A permission error indicates that elevated read access is required.
-- A file-not-found message may mean the system stores these events in the systemd journal instead.
-
-Some distributions or configurations use `journalctl`. If `/var/log/auth.log` is not available, use:
+From the ARM-SecNet repository root inside the VM, run this block. The start is
+included and the end is excluded. Record the selected bounds and the collection
+start time separately. To repeat a review, enter both recorded bounds explicitly,
+including a self-selected end that originally defaulted to the clock.
 
 ```bash
-sudo journalctl -u ssh
-sudo journalctl | grep -i authentication
+capture=
+if IFS= read -r -p 'Window type (assigned or self-selected): ' window_type &&
+   IFS= read -r -p 'Review start in UTC (YYYY-MM-DDTHH:MM:SSZ): ' start &&
+   IFS= read -r -p 'Review end in UTC (blank for self-selected clock cutoff only): ' end &&
+   collected_at=$(date -u +%Y-%m-%dT%H:%M:%SZ); then
+  case "$window_type" in
+    assigned) ;;
+    self-selected) end=${end:-$collected_at} ;;
+    *) printf 'Choose assigned or self-selected.\n' >&2; window_type= ;;
+  esac
+  if [[ -n "$window_type" ]] &&
+     python3 scripts/review-auth-logs.py window "$start" "$end" &&
+     capture=$(mktemp -d "$HOME/.arm-secnet-lab02.XXXXXX"); then
+    printf 'Window: %s\nStart: %s (included)\nEnd: %s (excluded)\nCollection started: %s\nPrivate folder: %s\n' \
+      "$window_type" "$start" "$end" "$collected_at" "$capture"
+  fi
+fi
 ```
 
-Expected observations:
+Keep the same terminal for Steps 1–2 so the variables remain set. If the block
+does not print a private folder, fix the input or folder error and rerun it before
+reading logs. Record the guest time zone from Lab 01 or Step 8. Report any clock
+change or uncertainty that affects comparison. If a source read finishes before
+the requested end, record the later period as unreviewed for that source. Use
+both original bounds if you collect again later.
 
-- The first command shows journal entries for the SSH service when that service and unit exist.
-- The second command filters journal messages containing the word `authentication`.
-- No matching output does not by itself prove that authentication activity is missing or suspicious.
-- Service unit names and log wording can differ between installations.
+Inventory the system journal and authentication log files. Keep the boot IDs and
+file listing private. Record the first and last timestamps for each relevant
+journal boot, along with errors and any rotations you can see.
 
-Record whether the primary log source is `/var/log/auth.log`, the systemd journal, or both. Use the source that is available for the remaining steps.
+```bash
+if [[ -d "$capture" ]]; then
+  sudo journalctl --system --list-boots --utc --no-pager
+  sudo ls -ld -- /var/log/auth.log*
+else
+  printf 'Coverage inventory skipped. Complete the window setup first.\n'
+fi
+```
 
-## Step 2: Review Recent Login Activity
+- The journal's boot list gives earliest and latest retained **system messages per
+  listed boot**. It can show that a prior boot or part of the requested period is
+  unavailable. These endpoints alone cannot establish continuous logging or
+  coverage of every authentication component. The journal can be volatile and
+  lose earlier boots. Its permissions, retention, rate limits and logging
+  configuration affect what is visible.
+- Some guests write authentication messages to `/var/log/auth.log` through a
+  syslog service. Rotation can leave earlier records in separate files. A
+  filename or modification time does not establish its content range. The file
+  example reviews the active file only. List rotated files as unreviewed when
+  they exist and use the journal if it retains their period.
+- Use `sudo` for these reads only with the VM owner's or instructor's
+  authorization. A normal-user journal query can see a restricted view even if it
+  prints records. If permission is denied, keep the diagnostic and ask the
+  instructor or VM owner for authorized access. Use any available source and
+  record the remaining gap. A missing file can be normal on a journal-only VM.
 
-Start with these commands to review users who are currently signed in. They are safe defaults on Ubuntu and Debian:
+## Step 2: Capture and Review Available Records
+
+Start with a separate snapshot of users currently signed in. Record the time you
+run these commands. Current sessions may have started before the review window.
 
 ```bash
 who
@@ -117,7 +155,9 @@ On some newer systems, including Ubuntu 26.04 ARM64, `last` and the older `lastl
 last
 ```
 
-If it is not available, record that limitation and continue with `who`, `w`, and the available authentication log. On systems that provide it, use `lastlog2` instead of the older `lastlog` command:
+If it is not available, record the limitation and use the log collection below
+for historical session evidence. On systems that provide it, use `lastlog2`
+instead of the older `lastlog` command:
 
 ```bash
 lastlog2
@@ -131,85 +171,119 @@ Expected observations:
 - `lastlog2` shows the most recent recorded login for local accounts; many service accounts may show that they have never logged in.
 - A command may show little or no output on a newly installed VM.
 
-Record expected usernames, session times, and terminal or source fields that are relevant to the lab. Do not assume that every reboot entry or account with no login is suspicious.
+Record expected usernames, session times and relevant terminal or source
+fields. Treat `last` and `lastlog2` as supplementary records with their own
+retention and permissions. Check timestamps against the requested bounds before
+using an entry as historical evidence for this review.
 
-## Step 3: Review Failed Login Attempts
+### Read the system journal
 
-If the VM uses `/var/log/auth.log`, run:
-
-```bash
-sudo grep -i "failed" /var/log/auth.log
-```
-
-If the VM uses the systemd journal, use the available journal source and filter:
-
-```bash
-sudo journalctl | grep -i "failed"
-```
-
-Expected observations:
-
-- There may be no matching entries on a new or lightly used VM.
-- A failed entry may identify a time, account name, authentication component, and source context.
-- A single known typing mistake has different significance from repeated failures involving unfamiliar users or times.
-- `failed` is a broad search term and can return general service failures or other non-login messages.
-- Read the source or service named in each full log line before classifying it as a failed login attempt.
-
-Record the number and timing of relevant failures, the usernames involved, and whether the activity has a known explanation. Do not reproduce failed login activity.
-
-## Step 4: Review Successful Login Events
-
-For SSH success messages in `/var/log/auth.log`, run:
+Use the same start and end from Step 1. The journal query expresses those instants
+as `YYYY-MM-DD HH:MM:SS UTC`, which Ubuntu 22.04's systemd 249 accepts. Keep the
+original `T` and `Z` form in the worksheet and when calling the
+[local helper](../../scripts/review-auth-logs.py). The helper runs only after a
+successful read and applies the exclusive end to the journal's recorded UTC
+receipt time, since `journalctl --until` includes the endpoint.
 
 ```bash
-sudo grep -i "accepted" /var/log/auth.log
+if [[ ! -d "$capture" ]]; then
+  printf 'Journal read skipped. Complete the window setup first.\n'
+elif sudo journalctl --system --no-pager \
+     --since="${start:0:10} ${start:11:8} UTC" --until="${end:0:10} ${end:11:8} UTC" \
+     --output=json --output-fields=SYSLOG_IDENTIFIER,_COMM,_PID,SYSLOG_PID,MESSAGE > "$capture/journal.jsonl"; then
+  python3 scripts/review-auth-logs.py journal "$start" "$end" "$capture/journal.jsonl"
+else
+  printf 'Journal evidence unavailable (read exit %s). Record the diagnostic.\n' "$?"
+fi
 ```
 
-If `/var/log/auth.log` is unavailable, review the SSH journal:
+### Read the active authentication log when present
+
+Use this as a second source or when the system journal is unavailable. The helper
+finds the first and last parseable timestamps in the captured active file and
+then applies the same UTC window. It accepts ISO 8601 timestamps with an explicit
+offset. It reports skipped records, including legacy timestamps that omit the
+year or zone. Use the journal for those times when available. Do not infer a date
+or zone for a legacy line from this file alone.
 
 ```bash
-sudo journalctl -u ssh
+if [[ ! -d "$capture" ]]; then
+  printf 'Active auth.log read skipped. Complete the window setup first.\n'
+elif sudo cat -- /var/log/auth.log > "$capture/auth.log"; then
+  python3 scripts/review-auth-logs.py auth-log "$start" "$end" "$capture/auth.log"
+else
+  printf 'Active auth.log evidence unavailable (read exit %s). Record the diagnostic.\n' "$?"
+fi
 ```
 
-If `last` was available in Step 2, compare the results with:
+Keep raw snapshots in the private folder and out of submissions and Git.
+A warning during a read can indicate partial access or missing data even if
+records were returned. Record it and describe what remains unknown. If either
+the read or classifier fails, record the diagnostic and exclude that result from
+reviewed evidence. Follow the course's retention rules for the private copies.
 
-```bash
-last
-```
+### Record coverage before counting events
 
-Expected observations:
+| Record in your worksheet | Where to find it |
+| --- | --- |
+| Requested investigation period | Window type and the same explicit UTC start and end for both sources. Record collection start time separately. |
+| Available coverage | Journal boot extents and active-file observed extent. Flag requested times outside those extents, missing boots or rotations, unknown continuity and access restrictions. |
+| Actual evidence reviewed | Source and command, successful read and classifier result, the number and earliest/latest timestamps of usable records inside the window, and any excerpt IDs. |
+| Missing or inaccessible evidence | Read failures, missing files/boots, unreviewed rotations, skipped formats, warnings and time outside retained bounds. If the window has no usable records, activity remains unknown. |
+| No matching events | A successful review with usable records but no matching event of that category. Report this only for the sources, time bounds and event patterns you actually reviewed. |
 
-- The word `accepted` is commonly associated with successful SSH authentication, so there may be no matches if SSH is not installed or used.
-- Local console logins may appear through session or PAM messages rather than as `accepted` entries.
-- `last` may provide login history even when the text search returns no matches.
-- Successful events should match known users, expected times, and the way the VM is normally accessed.
+The first and last matched authentication events describe those events only.
+Use the coverage checks above to explain what was available between the requested
+bounds. If both sources contain the same message, cite both as corroboration or
+count it once. Counts are message counts. One login can emit several messages.
 
-Record successful events that are relevant to the investigation. Treat an unexplained successful login as more important than a normal event that matches the learner's activity.
+## Step 3: Classify Login Attempts and Outcomes
+
+Read the process and message in the saved output before assigning a category. The
+helper selects common messages from local `login`, OpenSSH (`sshd`,
+`sshd-session`, `sshd-auth`) and `sudo`. A line marked `review` comes from one
+of those processes and needs a manual interpretation. Other services, login
+managers and alternate messages can use different identifiers or patterns.
+
+| Result | What the evidence supports |
+| --- | --- |
+| `attempt` | An SSH invalid-user message shows an attempted identity. Look for a separate outcome and avoid counting the same attempt twice. |
+| `auth-failure` | A failure message from PAM, console `login` or OpenSSH. Group related records by process, account and time before counting attempts. An unrelated service failure does not qualify. |
+| `auth-success` | An explicit success such as SSH accepting a credential. A later session record is separate evidence that a session opened. |
+| No matching outcome in usable records | State which category you searched for and what was available. An attempt can have an unknown outcome. |
+
+A single explained failure can be ordinary. Note repeated or unexplained failures
+with times and source context. Use existing records and leave password testing out
+of the lab.
+
+## Step 4: Review Opened and Closed Sessions
+
+Look for `session-opened` and `session-closed` under `login` or OpenSSH.
+A console line such as `pam_unix(login:session): session opened for user …` is
+evidence the local session opened, even without SSH, an explicit credential
+success message, or `last`. Record a session close as session activity and label
+a session underlying an explicit success separately. A session-opening record
+alone does not identify the credential method, and a close may refer to a
+session opened outside the window.
+
+Compare recorded sessions with known users, expected access methods, and
+available `who`, `w` or `last` context. Label the time and limitations of
+each source.
 
 ## Step 5: Review Sudo Usage
 
-If the VM uses `/var/log/auth.log`, run:
+Review `sudo-command` as an invocation logged as allowed by sudo policy. Check
+the invoking user, target user and command context when available. The entry alone does not
+establish that the command completed successfully. `sudo-denied` records a sudo
+access failure or refusal. Some logs separately record `sudo-auth-failure`,
+`sudo-auth-success` and the opening or closing of a privileged command session.
+Keep these separate from interactive login outcomes.
 
-```bash
-sudo grep -i "sudo" /var/log/auth.log
-```
-
-If the VM uses the systemd journal, run:
-
-```bash
-sudo journalctl | grep -i "sudo"
-```
-
-Expected observations:
-
-- Entries may identify the user who invoked `sudo`, the working directory, the target user, and the command.
-- Normal setup, update, and lab commands may appear.
-- Output varies according to the distribution's logging configuration and log retention.
-- A search can include messages that mention `sudo` without representing a completed administrative action.
-
-Compare the recorded user, time, and command with authorized lab activity. Be careful when copying evidence because a command line could contain private paths or other sensitive values.
-
-The review commands that use `sudo` may create new `sudo` log entries. Use their timestamps and command fields to identify and label this expected evidence-collection activity.
+The collection commands that use `sudo` can generate log records. A cutoff at
+collection start normally excludes those records. If the requested window
+includes any review actions, label them as evidence collection using their
+timestamps and commands. Keep command arguments private unless a sanitized
+detail is necessary to explain a finding.
 
 ## Step 6: Review User Accounts
 
@@ -245,7 +319,12 @@ Do not create, remove, disable, or change an account during evidence collection.
 
 ## Step 7: Identify Suspicious Patterns
 
-Compare the events with the Lab 01 baseline and expected use of the VM. Look for patterns such as:
+Compare the events with the Lab 01 baseline and expected use of the VM. Use the
+baseline as a point-in-time record of accounts and privileges. Label events
+before the baseline as earlier context. Evaluate events at or after the baseline
+against expected lab use, separating earlier evidence-collection commands. If
+the baseline time is unknown, describe the comparison you can make without
+assigning events to either side. Look for patterns such as:
 
 - repeated failed attempts close together in time
 - failures involving several unfamiliar usernames
@@ -277,17 +356,17 @@ whoami
 
 Then record:
 
-- the exact log source reviewed
+- the requested UTC window, available log coverage, evidence actually reviewed and gaps
 - the command used to retrieve each relevant event
-- the complete timestamp and hostname from the event
+- the complete timestamp and the VM alias or event hostname
 - the username and service or process involved
-- whether the event indicates failure, success, or privilege use
+- whether the record shows an attempt, an outcome, session activity or privilege use
 - the surrounding context needed to interpret the event
 - why the activity is expected, unusual, or suspicious
 
 Preserve the original wording of important log entries in private lab notes. Redact unnecessary personal information before sharing a report. Do not edit, delete, rotate, or clear the original logs.
 
-## Investigation Questions
+## Reflection Questions
 
 Answer these questions using the collected evidence:
 
@@ -304,38 +383,22 @@ Answer these questions using the collected evidence:
 11. What evidence should be captured before changing anything?
 12. How does the activity compare with the Lab 01 baseline?
 
-## Findings Report Template
+## Evidence and Findings Report
 
-Copy and complete this template without including passwords, credentials, or unnecessary personal information:
+Use the [student worksheet](../education/templates/student-worksheet.md) to
+record the commands, results and timestamps. Cite evidence IDs in the
+[investigation report](../education/templates/investigation-report.md).
 
-```markdown
-# ARM-SecNet Authentication Log Findings
+Include the requested UTC interval, coverage and actual reviewed records for
+each source. Cite evidence for sessions, attempts, outcomes and privilege use
+when available. Explain which times or records were unavailable and which
+categories had no matches in usable evidence. Compare with the dated Lab 01
+baseline and account for evidence-collection activity. See the synthetic console
+example in the [worksheet](../education/templates/student-worksheet.md).
 
-- System name:
-- Date/time:
-- Analyst name:
-- Log source:
-- Authentication events reviewed:
-- Failed login observations:
-- Successful login observations:
-- Sudo activity observations:
-- Suspicious patterns:
-- Risk level: Low / Medium / High
-- Recommended next action:
-
-## Evidence Summary
-
-- Commands used:
-- Relevant timestamps:
-- Usernames and services involved:
-- Important log entries preserved:
-
-## Conclusion
-
-Write a short conclusion explaining whether the observed authentication activity is consistent with expected lab use.
-```
-
-Base the risk level on evidence and explain the reason for it. An empty search result, unfamiliar service name, or isolated failure is not enough by itself to assign a high risk level.
+Review the [evidence checklist](../education/templates/evidence-checklist.md)
+before sharing. The [assessment rubric](../education/templates/assessment-rubric.md)
+explains how the worksheet, interpretation and report are evaluated.
 
 ## ARM64-Specific Note
 
@@ -347,16 +410,27 @@ uname -m
 
 The expected result is `aarch64` or `arm64`. Differences in available logs are usually caused by the Linux distribution, installed logging services, or system configuration rather than the ARM64 processor architecture.
 
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| `/var/log/auth.log` is missing or has unparseable timestamps | Use the journal path in Step 2 and record the gap in file coverage. |
+| Access to logs is denied | Check with the instructor or VM owner for authorized read access. Record the limitation if access cannot be granted. |
+| A read succeeds but no scoped records or no usable window records are returned | Use the Step 2 coverage table to distinguish a category with no matches from an interval without usable evidence. |
+| `last` or `lastlog2` is unavailable | Use the current-session and authentication sources described in Step 2. Record which historical data you could review. |
+
 ## Completion Checklist
 
+Each item is a completion gate. For a source or category you cannot review,
+document the attempt, result, available fallback and limits as described in the
+[assessment rubric](../education/templates/assessment-rubric.md).
+
 - [ ] System name, collection time, and architecture recorded
-- [ ] Authentication log source identified
-- [ ] Recent and current login activity reviewed
-- [ ] Failed login attempts reviewed
-- [ ] Successful authentication events reviewed
-- [ ] `sudo` activity reviewed
+- [ ] Requested UTC review window, source coverage, records reviewed and gaps documented
+- [ ] Current sessions checked separately from historical records
+- [ ] Login attempts, failure/success outcomes, session opens/closes and `sudo` activity accounted for separately
 - [ ] Usernames compared with known local accounts
-- [ ] Suspicious patterns assessed using context
+- [ ] Patterns assessed using context from Lab 01 and coverage limits recorded
 - [ ] Important evidence recorded before any changes
 - [ ] Investigation questions answered
 - [ ] Findings report completed
@@ -367,3 +441,7 @@ The expected result is `aarch64` or `arm64`. Differences in available logs are u
 Save the completed report with the Lab 01 baseline and other ARM-SecNet notes. The two reports together provide the V1 starting point for future defensive investigations.
 
 Review any unexplained event using trusted operating system documentation and the evidence already collected. Do not change the VM until the relevant timestamps, usernames, commands, and log entries have been recorded.
+
+This completes the core lab sequence. Use the [submission instructions](../education/learner-guide.md#submit-your-work)
+to review both reports. Continue with [optional Lab 03](lab-03-sentinellite-dashboard.md)
+if you want to explore synthetic reports and a static dashboard.
