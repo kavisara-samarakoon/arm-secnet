@@ -48,6 +48,22 @@ ARM64 Linux Security VM
 
 For V1, UTM Shared/NAT networking is recommended because it keeps the lab simple and reduces unnecessary exposure to the wider network.
 
+## Firewall and Packet Exercises
+
+- For Labs 04–08, use one authorized ARM64 Linux VM with Shared/NAT and no
+  port forwarding or bridged interfaces. Prepare packages before generating
+  traffic. Use the VM console for privileged exercises.
+- Lab 05 serves a single synthetic file on `127.0.0.1`. Only connect to the
+  listener after confirming it belongs to your lab process.
+- Use the trusted repository helper for Labs 06 and 07. It confines firewall
+  rules and packet capture to a disposable Linux network namespace whose
+  only active link is loopback. If prerequisite or isolation checks fail, stop the exercise.
+  Leave the Mac, guest-wide firewall, guest network adapters and ordinary
+  guest loopback outside the privileged exercises.
+- Keep packet capture scoped to the lab's synthetic endpoints, ports and
+  duration. Share reviewed header excerpts from this exercise. Keep captures
+  and unrelated socket, process and route details private.
+
 ## Evidence and Privacy
 
 When collecting screenshots, logs, or test notes:

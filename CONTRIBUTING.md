@@ -83,19 +83,25 @@ An invalid or unavailable comparison fails the check. The local `git diff --chec
 above checks unstaged changes. Use `git diff --cached --check` for staged changes.
 
 The regression suite exercises the validator, CI comparison script, education
-checks and Lab 02 review with disposable fixtures. Its case count is separate
-from the 29 file checks and 13 screenshot hashes in the original validator.
+checks and Lab 02 review with disposable fixtures. It also checks Labs 04–08
+for required sections and navigation, checks the syntax of learner procedures,
+and tests rejection of invalid entry to the isolated network helper. Its case
+count is separate from the 29 file checks and 13 screenshot hashes in the original validator.
 It runs locally and in GitHub Actions with Git, Bash, standard shell utilities,
 a supported SHA-256 utility and the pinned Markdown parser dependency.
 
 `python3 scripts/validate-education.py` checks for body text in the seven ARM-P01
-education pages and the approved roadmap. It parses Markdown links and images in
+education pages and the approved roadmap. It also checks the five ARM-P02 pages
+and README, learner and instructor navigation. It parses Markdown links and images in
 tracked and unignored untracked `.md` files, including reference, titled and
 multiline destinations. It checks exact repository paths and generated Markdown
 heading fragments. Raw HTML links and custom anchors, non-Markdown fragments,
 and external URLs are outside the check's scope.
 
 These checks cover repository files, screenshot bytes and committed whitespace.
+Use an authorized ARM64 Linux guest for runtime validation of Labs 04–08.
+Review the [safety rules](docs/safety.md) and follow the isolated firewall and
+packet procedures in those labs.
 Lab 03 runtime evidence is limited to the recorded Ubuntu 26.04 LTS aarch64 VM
 and SentinelLite source commit `d1775f0ca09d714f5ed9d681af90f216c1c39e8e`.
 The evidence does not validate the exact SentinelLite v1.2.0-beta wheel or

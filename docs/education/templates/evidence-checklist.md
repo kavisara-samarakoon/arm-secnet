@@ -11,6 +11,13 @@ Copy this checklist when assembling a submission.
       in-window records reviewed, and gaps. Distinguish unavailable evidence from
       no matching events in usable records. Label collection activity and cite
       the dated Lab 01 baseline.
+- [ ] For Labs 04 and 05, record the process or socket snapshot time and what
+      the tool actually exposed. Keep unrelated processes and addresses private.
+- [ ] For Labs 06 and 07, record namespace separation, the tested endpoints and
+      conditions, any error, and teardown. For Lab 07 include filter and limits
+      and share reviewed decoded excerpts in place of the raw capture.
+- [ ] For Lab 08, tie every finding to evidence IDs and label the simulated
+      intake, replay and control separately. Record any missing time or source.
 - [ ] Keep original notes and logs private. Use clearly marked redactions on
       copies and retain the context needed to interpret each excerpt.
 - [ ] Check text, screenshots and attachments for credentials, private paths,
