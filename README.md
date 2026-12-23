@@ -124,26 +124,10 @@ For new Lab 03 runs, use the published [SentinelLite AI v1.2.0-beta GitHub pre-r
 
 ## Important Evidence Limitation
 
-The existing Lab 03 screenshots were recorded before SentinelLite AI `v1.2.0-beta` was published.
-
-The recorded Lab 03 VM evidence used:
-
-```text
-SentinelLite source commit:
-d1775f0ca09d714f5ed9d681af90f216c1c39e8e
-
-Recorded CLI version:
-SentinelLite AI v1.1.0-beta
-
-VM:
-Ubuntu 26.04 LTS aarch64
-```
-
-That source commit already included the dashboard exporter, but the existing screenshots do **not** validate the exact SentinelLite `v1.2.0-beta` release wheel.
-
-A new exact-release validation run must record separate evidence before claiming exact `v1.2.0-beta` wheel validation.
-
-This project does not claim universal ARM64 compatibility or production security protection.
+The historical Lab 03 run covered the synthetic CLI and static dashboard on
+one Ubuntu 26.04 LTS aarch64 VM using a pre-release source commit. For the exact
+source, published artifact limitations and scope of other runtime checks, see
+the [compatibility reference](docs/setup/compatibility.md).
 
 ---
 
@@ -161,163 +145,16 @@ This project does not claim universal ARM64 compatibility or production security
 
 ## Full Setup Path
 
-Follow the repository in this order.
-
-### 1. Prepare UTM on Apple Silicon macOS
-
-Read:
-
-```text
-docs/setup/macos-utm-setup.md
-```
-
-This guide covers:
-
-- installing UTM
-- preparing a VM storage location
-- selecting ARM64 virtualization
-- using Shared/NAT networking
-- understanding why UTM is used for Apple Silicon labs
-
----
-
-### 2. Create the ARM64 Linux Security VM
-
-Read:
-
-```text
-docs/setup/arm64-linux-vm-setup.md
-```
-
-This guide covers:
-
-- downloading an ARM64 Linux image
-- creating the VM in UTM
-- configuring CPU, RAM, disk, and network settings
-- installing Ubuntu Server ARM64 or Debian ARM64
-- confirming `aarch64`
-- checking network access
-- creating a lab user
-- taking a clean recovery snapshot
-
-Expected architecture check:
-
-```bash
-uname -m
-```
-
-Expected result:
-
-```text
-aarch64
-```
-
----
-
-### 3. Run Lab 01 — Linux Baseline Investigation
-
-Read:
-
-```text
-docs/labs/lab-01-linux-baseline.md
-```
-
-Lab 01 helps learners inspect:
-
-- system identity
-- architecture
-- users
-- running processes
-- listening services
-- network interfaces
-- installed packages
-- basic security findings
-
----
-
-### 4. Run Lab 02 — Authentication Log Analysis
-
-Read:
-
-```text
-docs/labs/lab-02-auth-log-analysis.md
-```
-
-Lab 02 helps learners inspect:
-
-- authentication logs
-- successful login activity
-- failed login activity
-- sudo usage
-- suspicious account activity
-- evidence collection
-- basic reporting
-
----
-
-### 5. Complete the Defensive Investigation Labs
-
-1. [Lab 04 — Defensive Linux Process and Service Investigation](docs/labs/lab-04-linux-process-service-investigation.md)
-2. [Lab 05 — Network Visibility and Investigation](docs/labs/lab-05-network-visibility-investigation.md)
-3. [Lab 06 — Linux Firewall Fundamentals](docs/labs/lab-06-linux-firewall-fundamentals.md)
-4. [Lab 07 — Defensive Packet Analysis](docs/labs/lab-07-defensive-packet-analysis.md)
-5. [Lab 08 — Guided Incident Investigation and Findings Report](docs/labs/lab-08-guided-incident-investigation.md)
-
-### Optional Lab 03 — SentinelLite AI Local CLI and Static Dashboard
-
-Read:
-
-```text
-docs/labs/lab-03-sentinellite-dashboard.md
-```
-
-Lab 03 is optional. It adds a SentinelLite AI workflow inside the ARM64 Linux VM.
-
-The recommended path for new runs is to install the published SentinelLite AI `v1.2.0-beta` wheel.
-
-Inside the Ubuntu ARM64 VM:
-
-```bash
-mkdir -p "$HOME/lab-tools/sentinellite-v1.2.0-beta-wheel"
-cd "$HOME/lab-tools/sentinellite-v1.2.0-beta-wheel"
-
-python3 -m venv .venv
-source .venv/bin/activate
-
-python -m pip install --upgrade pip
-python -m pip install 'https://github.com/kavisara-samarakoon/sentinellite-ai/releases/download/v1.2.0-beta/sentinellite_ai-1.2.0b0-py3-none-any.whl#sha256=fc8c647921d1d2575cb0ac25e1a7f32191e8ea8e0363a90a4728bf59dae4ba15'
-
-python -m pip check
-sentinellite --version
-sentinellite dashboard export --help
-```
-
-Expected version output:
-
-```text
-SentinelLite AI v1.2.0-beta
-```
-
-Then run the safe demo workflow from a fresh temporary directory:
-
-```bash
-lab_output="$(mktemp -d /tmp/arm-secnet-sentinellite.XXXXXX)"
-cd "$lab_output"
-
-sentinellite doctor
-sentinellite demo
-sentinellite dashboard export
-```
-
-The demo uses bundled synthetic data. It does not read real host logs, observe real processes, inspect active connections, scan the network, or send external notifications.
-
-The dashboard export creates:
-
-```text
-reports/dashboard.html
-```
-
-Open the HTML file manually in a browser to view the local static dashboard.
+1. Read the [safety rules](docs/safety.md), prepare [UTM on Apple Silicon macOS](docs/setup/macos-utm-setup.md)
+   and boot an [ARM64 Linux guest](docs/setup/arm64-linux-vm-setup.md) on Shared/NAT.
+2. In the guest, run the [readiness checker](docs/setup/arm64-linux-vm-setup.md#check-environment-readiness)
+   and follow the learner guide to [prepare any missing tools](docs/education/learner-guide.md#prepare-missing-tools).
+3. Complete the [required labs in order](docs/education/learner-guide.md#complete-the-labs-in-order)
+   and [record and submit evidence](docs/education/learner-guide.md#submit-your-work).
+   Use the learner guide's [troubleshooting table](docs/education/learner-guide.md#if-you-get-stuck) if a step is blocked.
+4. After the core, try [optional Lab 03](docs/labs/lab-03-sentinellite-dashboard.md)
+   for synthetic JSON review and a local static HTML export. Follow that lab for
+   artifact verification, installation and cleanup.
 
 ---
 
@@ -344,6 +181,7 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 - [macOS UTM Setup Guide](docs/setup/macos-utm-setup.md)
 - [ARM64 Linux VM Setup Guide](docs/setup/arm64-linux-vm-setup.md)
+- [Compatibility and Runtime Evidence](docs/setup/compatibility.md)
 
 ### Labs
 
@@ -373,19 +211,19 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 ## Validation
 
-Run `bash scripts/validate-lab.sh` from the repository root. A passing run
-reports 29 required files present and 13 of 13 historical screenshot hashes verified.
-The education validator checks curriculum structure, navigation and Markdown
-links. The regression suite checks these rules against disposable fixtures and
-checks the syntax of the new lab commands. The repository checks cover files
-and historical screenshot integrity. ARM64 guest runs are recorded separately
-during batch review. See the [roadmap](docs/roadmap.md) for the later clean-VM
-release qualification.
-
-GitHub Actions runs the validator, regression suite and committed whitespace
-check on pull requests and pushes to `main`. See
-[Testing Before Commit](CONTRIBUTING.md#testing-before-commit) for local checks
-and comparison details.
+- **Guest readiness.** From the repository root, run
+  `python3 -B scripts/check-readiness.py`. This reports observable prerequisites
+  and points to manual checks for privileges, isolation and capture.
+- **Repository validation.** Run `bash scripts/validate-lab.sh` for 29 required
+  file checks and the 13 historical screenshot hashes. The education checks
+  cover curriculum structure and Markdown links. The regression suite tests
+  readiness and validation with disposable fixtures and checks lab command
+  syntax. GitHub Actions runs these checks and committed whitespace validation
+  on pull requests and pushes to `main`. See
+  [Testing Before Commit](CONTRIBUTING.md#testing-before-commit).
+- **Lab execution.** Follow the lab procedures and record evidence in the guest.
+  See the [compatibility reference](docs/setup/compatibility.md) for the exact
+  environments and scope of prior runtime checks.
 
 ---
 

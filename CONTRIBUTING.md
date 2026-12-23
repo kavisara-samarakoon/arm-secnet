@@ -83,8 +83,8 @@ An invalid or unavailable comparison fails the check. The local `git diff --chec
 above checks unstaged changes. Use `git diff --cached --check` for staged changes.
 
 The regression suite exercises the validator, CI comparison script, education
-checks and Lab 02 review with disposable fixtures. It also checks Labs 04–08
-for required sections and navigation, checks the syntax of learner procedures,
+checks, Lab 02 review and environment readiness with disposable fixtures.
+It checks the required sections and navigation for Labs 04–08, the syntax of learner procedures,
 and tests rejection of invalid entry to the isolated network helper. Its case
 count is separate from the 29 file checks and 13 screenshot hashes in the original validator.
 It runs locally and in GitHub Actions with Git, Bash, standard shell utilities,
@@ -98,11 +98,43 @@ multiline destinations. It checks exact repository paths and generated Markdown
 heading fragments. Raw HTML links and custom anchors, non-Markdown fragments,
 and external URLs are outside the check's scope.
 
-These checks cover repository files, screenshot bytes and committed whitespace.
-Use an authorized ARM64 Linux guest for runtime validation of Labs 04–08.
-Review the [safety rules](docs/safety.md) and follow the isolated firewall and
-packet procedures in those labs.
-Lab 03 runtime evidence is limited to the recorded Ubuntu 26.04 LTS aarch64 VM
-and SentinelLite source commit `d1775f0ca09d714f5ed9d681af90f216c1c39e8e`.
-The evidence does not validate the exact SentinelLite v1.2.0-beta wheel or
-establish broad ARM64 compatibility.
+Run the [environment readiness checker](docs/setup/arm64-linux-vm-setup.md#check-environment-readiness)
+in an authorized guest. Use the [compatibility reference](docs/setup/compatibility.md)
+for the scope of prior live lab and integration results.
+
+### Curriculum Markdown Contract
+
+- Give each checked section one live, top-level H2. It ends at the next
+  top-level H1 or H2. The validator treats headings that differ only in case,
+  whitespace or Markdown emphasis as the same title and rejects live headings
+  that share the section's heading fragment. Headings inside quotes, code
+  blocks or comments cannot define a checked section. Quoted content cannot
+  fulfill a section's requirements.
+  In each guide, the progression section must own its unsuffixed heading
+  fragment. Quoted and list-contained headings can claim fragments too. Keep
+  the README and VM setup links pointed at the learner progression section.
+- In both guides, link each lab from the first column of a top-level Markdown
+  table in the existing progression section. Use the order 01, 02, 04, 05, 06,
+  07, 08, then optional 03.
+- In the learner table, use the required lab number (`04` or `Lab 04`),
+  optionally followed by a spaced middle dot, em dash or hyphen and the title
+  from that lab's H1. Use `Required` in the status cell. You can add `after Lab 02`
+  or `(after Lab 02)` for the preceding required lab and a comma followed by a
+  duration such as `35–45 min`. In the instructor table, use `Lab 04 · Required`
+  or `Lab 04 (Required)`, with the same separator and emphasis options as Lab 03.
+- In the learner table, keep the Lab 03 caption as shown, `03`, or `Lab 03`.
+  Use `Optional` or `Optional extension` in the status cell, optionally
+  followed by `after the core` or `(after the core)`. A comma followed by a
+  duration such as `45–60 min` or `45 min` is allowed.
+- In the instructor table, combine `Lab 03` and the same optional wording
+  without a duration. Use a spaced middle dot, em dash or hyphen, or put the
+  status in parentheses. Examples include `Lab 03 · Optional` and
+  `Lab 03 (Optional extension)`. Case, ordinary spacing and Markdown emphasis
+  are flexible. Extra wording in either guide's Lab 03 status field fails
+  validation. Review surrounding prose for consistency with the table.
+- Use a top-level Markdown bullet task list in each required lab's existing
+  completion section, before any subsection. Give every checkbox visible
+  text. Quotes, code blocks, comments, nested lists and escaped markers are
+  for examples. Keep the progression guides and required lab pages free of
+  raw HTML blocks other than comments. Use ordinary Markdown for task text and
+  leave out raw HTML and strikethrough in checklist items.

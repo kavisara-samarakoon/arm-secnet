@@ -10,30 +10,23 @@ synthetic data.
 the published lab toolkit. This guide covers the V2.0 development curriculum.
 See the [V2.0 roadmap](../roadmap.md) for the qualification and release gates.
 
-## Before You Start
+## Set Up the Lab
 
-- Use an Apple Silicon Mac with macOS, UTM and at least 30 GB free for the
-  installer and VM. The [host setup guide](../setup/macos-utm-setup.md) recommends
-  8 GB host RAM minimum and 16 GB when available.
-- Use one Ubuntu Server ARM64 guest in UTM **Virtualize** mode with Shared/NAT.
-  Plan for 2 vCPUs, 2 GB guest RAM and a 20 GB virtual disk, with 4 GB RAM and
-  25 GB disk recommended when the host has room. The
-  [VM setup guide](../setup/arm64-linux-vm-setup.md) also documents Debian ARM64
-  as an alternative. Tool and log availability vary by image and configuration.
-- Have internet access for initial downloads and updates, a terminal in the
-  guest, and a text editor for notes. Use a regular lab account with permission
-  to read system authentication logs via `sudo` for Lab 02. Have Python 3.10 or
-  newer and the ARM-SecNet repository files available inside the guest for its
-  local log review helper.
-- Be able to sign in to the guest, run a command, distinguish output from an
-  error, and identify a file path. You should know the basic roles of a user,
-  process, service, IP address and port. Use the setup guide and Lab 01 command
-  explanations to practice before attempting Lab 02.
-- For Labs 04–07, prepare Bash, GNU coreutils, procps, iproute2, Python 3, curl,
-  util-linux, nftables and tcpdump.
-- Labs 06 and 07 require the VM console, approved sudo and kernel support for
-  the labs' network, PID and mount namespaces. Lab 06 also needs nftables
-  support and Lab 07 needs packet capture and libpcap immediate mode.
+1. Read the [safety rules](../safety.md). Use an authorized VM on Shared/NAT
+   without port forwarding. Keep public targets, production data and password
+   testing out of the lab.
+2. Follow the [macOS host setup](../setup/macos-utm-setup.md) and
+   [ARM64 Linux VM setup](../setup/arm64-linux-vm-setup.md). The
+   [compatibility reference](../setup/compatibility.md) describes the evidence
+   for each environment.
+3. From the repository root inside the VM, run
+   `python3 -B scripts/check-readiness.py`. Follow the
+   [readiness instructions](../setup/arm64-linux-vm-setup.md#check-environment-readiness)
+   for the exit status and manual checks. Use the procedure below if tools
+   are missing, then rerun the checker and create the clean recovery point.
+4. Copy a [student worksheet](templates/student-worksheet.md) for each lab.
+   Keep your private notes outside the repository. Use the setup and Lab 01
+   examples to practice running a command and recognizing its output.
 
 ### Prepare Missing Tools
 
@@ -44,7 +37,8 @@ the image they approve. Package installation happens outside the exercise
 namespace. Installing a missing package can run maintainer scripts and change
 services or dependencies in the ordinary guest.
 
-Check the required packages with the read-only command below. In the output,
+Use the checker to identify missing commands. Check their packages with the
+read-only command below. In the output,
 `ii` indicates an installed package. An unknown package or one with only
 configuration files remaining is absent. Ask the instructor to resolve any
 partial installation or uncertainty. For iproute2 check both `ip` and `ss`,
@@ -53,7 +47,7 @@ is installed and its tool is unavailable, ask the instructor to check the
 image or command path.
 
 ```bash
-dpkg -l bash coreutils procps iproute2 python3 curl util-linux nftables tcpdump
+dpkg -l bash coreutils hostname procps iproute2 python3 curl util-linux sudo nftables tcpdump
 ```
 
 If tools and their packages are missing, refresh the package lists with
@@ -64,23 +58,10 @@ transaction summary and decline it if it proposes any upgrades or removals.
 Skip installation when all tools are available. Leave existing firewall
 packages in place and leave any firewall service activation to the instructor.
 
-Use the VM setup guide for package access. After setup the core path runs in
-one guest without a cloud account, paid service, external target or
-SentinelLite AI installation. The optional lab has its own prerequisites.
-
-## Set Up the Lab
-
-1. Read the [safety rules](../safety.md). Use only your own or explicitly
-   authorized VM, keep Shared/NAT with no port forwarding, and review only
-   local lab state, logs and synthetic traffic.
-   Leave public targets, production data and password testing out of the lab.
-2. Follow the [UTM setup](../setup/macos-utm-setup.md) and
-   [ARM64 VM setup](../setup/arm64-linux-vm-setup.md) guides in order.
-3. In the VM, confirm that `uname -m` reports `aarch64` or `arm64`. Check
-   `ip addr` and `ip route` against the setup guide, verify the VM clock, and
-   create the clean recovery point before collecting evidence.
-4. Keep private notes outside the repository. Copy a
-   [student worksheet](templates/student-worksheet.md) for each lab.
+Ask the instructor to resolve a missing or denied administrative path or log
+source. After initial downloads and tool preparation, the core runs locally
+without a cloud account, paid service, external investigation target or
+SentinelLite AI installation.
 
 ## Complete the Labs in Order
 
@@ -117,8 +98,18 @@ Times are planning estimates after VM setup.
 
 | Symptom | What to check |
 | --- | --- |
-| Guest reports `x86_64` or `amd64` | Return to the VM setup guide and use ARM64 media in Virtualize mode before starting the investigation. |
+| Checker reports a macOS host | Open the VM console and run the checker from the repository copy inside the guest. |
+| Guest reports `x86_64` or `amd64`, or a container marker | Use an authorized ARM64 Linux VM with ARM64 media in UTM Virtualize mode. |
+| Python or a core tool is missing | Follow the missing-tool procedure on a fresh disposable guest or use the instructor's prepared image. |
 | No VM address or default route | Check the UTM Shared/NAT setting and the VM first-boot checklist before continuing. |
-| A tool or log source is unavailable | Use the documented fallback. Record the command, failure or empty result, and what the alternative covers. |
+| A lab tool or log source is unavailable at runtime | Use the documented fallback. Record the command, failure or empty result, and what the alternative covers. |
 | Namespace or capture setup is denied | Keep the privilege boundary. Record the failure and ask the instructor to identify an approved full Linux guest. |
 | A result is unexpected or contains private data | Keep the original local, document the observation and its context, and share only a reviewed, redacted excerpt. |
+
+## Optional SentinelLite AI
+
+After the core, use `python3 -B scripts/check-readiness.py --with-sentinellite`
+in the guest for an optional prerequisite check. Follow
+[Lab 03](../labs/lab-03-sentinellite-dashboard.md) to verify the artifact,
+prepare a dedicated virtual environment, review synthetic JSON and export
+local HTML. Record where you viewed the export or why you skipped viewing.

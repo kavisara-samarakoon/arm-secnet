@@ -1,6 +1,6 @@
 # macOS UTM Setup Guide
 
-This guide explains how to install and prepare UTM on Apple Silicon macOS for the ARM-SecNet V1 lab.
+Prepare UTM on Apple Silicon macOS for one ARM-SecNet lab VM.
 
 ## Learning Outcome
 
@@ -30,9 +30,7 @@ Recommended host environment:
 | RAM | 8 GB minimum, 16 GB recommended |
 | Storage | At least 30 GB free |
 | Virtualization Tool | UTM |
-| Network Mode for V1 | Shared/NAT |
-
-The current ARM-SecNet V1 design uses one ARM64 Linux VM.
+| Network mode | Shared/NAT |
 
 ## Download UTM
 
@@ -64,7 +62,7 @@ If you are using an external SSD, you can create a folder such as:
 
 Using an external SSD is useful if your MacBook has limited internal storage.
 
-## Recommended UTM Settings for V1
+## Recommended UTM Settings
 
 For the first ARM-SecNet VM, use these general settings:
 
@@ -81,7 +79,8 @@ For the first ARM-SecNet VM, use these general settings:
 
 ## Why Shared/NAT Network?
 
-ARM-SecNet V1 uses Shared/NAT networking because it is simple and safer for beginners.
+ARM-SecNet uses Shared/NAT to keep the guest separate from the local network.
+Leave port forwarding disabled.
 
 Shared/NAT networking:
 
@@ -93,9 +92,7 @@ Shared/NAT networking:
 
 ## Why Not Bridged Networking Yet?
 
-Bridged networking is delayed until a later version.
-
-For V1, bridged networking is not recommended because:
+Keep the lab guest on Shared/NAT. A bridged adapter has these effects.
 
 - it can expose the VM more directly to the local network
 - behavior can depend on router and Wi-Fi settings
@@ -109,7 +106,7 @@ Before continuing to the ARM64 Linux VM setup guide, confirm:
 - [ ] UTM is installed
 - [ ] UTM opens successfully
 - [ ] A VM storage folder is prepared
-- [ ] You understand the V1 Shared/NAT network choice
+- [ ] The VM will use Shared/NAT without port forwarding
 - [ ] You have enough storage for one ARM64 Linux VM
 - [ ] You are ready to download an ARM64 Linux ISO
 
@@ -129,7 +126,7 @@ For ARM-SecNet, use ARM64 Linux images, not x86 ISO images.
 
 ### Network confusion
 
-Use Shared/NAT for V1. Do not use bridged networking unless a later guide specifically asks for it.
+Use Shared/NAT without port forwarding. Leave bridged networking disabled.
 
 ## Safety Note
 
@@ -137,7 +134,7 @@ This guide only prepares the virtualization environment.
 
 Do not scan public targets, attack external systems, or expose the VM unnecessarily to the local network.
 
-ARM-SecNet V1 is designed for local defensive learning only.
+Use the VM for authorized local defensive learning.
 
 ## Next Step
 

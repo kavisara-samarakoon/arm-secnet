@@ -4,14 +4,20 @@ Use this guide to assess local defensive investigation and evidence-based
 reporting. The required path is Labs 01, 02 and 04–08. Offer Lab 03 as an
 optional extension after the core assessment.
 
+This guide covers the V2.0 development curriculum. See the
+[V1.1.0 release notes](../release-notes-v1.1.0-sentinellite-dashboard-lab.md)
+for the published lab scope.
+
 ## Prepare the Class
 
 1. Give students the [learner start guide](learner-guide.md) and publish the private
    submission channel, due dates and rubric before class.
-2. Reserve setup time before the labs. Check that every learner has an authorized
-   Apple Silicon/UTM ARM64 VM, Shared/NAT networking, a regular lab account, a
-   correct clock and permission to read the logs used in Lab 02. Review the
-   [safety rules](../safety.md) before evidence collection.
+2. Reserve setup time before the labs. Follow the [host and guest setup path](learner-guide.md#set-up-the-lab).
+   Run the [readiness checker](../setup/arm64-linux-vm-setup.md#check-environment-readiness)
+   as a regular user on the teaching image and have learners rerun it in their
+   own guest. Confirm authorization, Shared/NAT without forwarding, the regular
+   account, guest clock and recovery point. Review the [safety rules](../safety.md)
+   before evidence collection.
 3. Check the journal, active authentication log, Python 3.10+ and repository copy
    on the teaching image. Provide both UTC bounds for an assigned window or have
    learners select a window using the Lab 02 directions. A quiet VM is a valid
@@ -26,8 +32,10 @@ optional extension after the core assessment.
    capture runs complete. Verify no exercise listener or rules remain and no
    guest-wide interfaces, routes or policies change. Keep the guest on
    Shared/NAT without port forwarding.
-5. For the optional lab, check Python and the separate installation path in
-   [Lab 03](../labs/lab-03-sentinellite-dashboard.md). Plan for CLI review and
+5. Review the [compatibility reference](../setup/compatibility.md) before
+   relying on an environment for assessment. For the optional lab, use
+   the checker's `--with-sentinellite` flag and verify the separate installation
+   path in [Lab 03](../labs/lab-03-sentinellite-dashboard.md). Plan for CLI review and
    HTML export on headless guests. A browser review can use the documented local
    workflow and should identify the viewing host.
 
