@@ -117,6 +117,11 @@ hostnamectl
 
 ## Update the System
 
+The package preparation steps below are for a fresh, disposable teaching VM
+without an active firewall policy. For an existing VM with active firewall
+policies, ask the instructor to manage updates and tool installation. Package
+maintainer scripts and dependency changes can affect the ordinary guest.
+
 Before running updates, sign in as the initial regular user and verify that
 `sudo` works.
 
@@ -129,27 +134,15 @@ missing or your account is denied, stop here and ask the VM owner or instructor
 to provision the authorized administrative path. This also applies to an
 existing Debian image installed with a root password.
 
-Refresh the package list:
-
-```bash
-sudo apt update
-```
-
-Install available updates:
-
-```bash
-sudo apt upgrade -y
-```
-
-Read any prompts before accepting configuration changes. Reboot the VM if an update reports that a reboot is required.
+Use the instructor's prepared image or maintenance instructions for system
+updates. Keep firewall package upgrades and reinstalls outside learner preparation.
 
 ## Install Basic Tools
 
-Install the small set of general-purpose tools used by the documentation and labs:
-
-```bash
-sudo apt install -y curl wget git net-tools lsof htop tree jq
-```
+Check for the general-purpose utilities needed by your lab. Use the
+[missing-tool procedure](../education/learner-guide.md#prepare-missing-tools)
+for packages you need and have confirmed absent. The V1 setup may use
+`curl`, `wget`, `git`, `net-tools`, `lsof`, `htop`, `tree` and `jq`.
 
 These packages support system inspection and normal lab setup. They do not change the single-VM V1 topology.
 
@@ -267,7 +260,10 @@ Confirm that the Mac itself has internet access. Then check for a VM address and
 
 ### Package installation fails
 
-Run `sudo apt update` again and read the error message. Check network access and available disk space before retrying.
+On a fresh disposable guest, review the error and check package repository
+access and free disk space before retrying the missing-tool procedure.
+For an existing guest with active firewall policies, ask the instructor to
+review the installation failure.
 
 ### The VM is slow
 
@@ -284,7 +280,8 @@ Do not scan public targets, attack systems, collect real credentials, or expose 
 The ARM64 Linux Security VM is ready when:
 
 - the system boots from its virtual disk
-- updates and basic tools are installed
+- the instructor's image or maintenance instructions have been applied and the
+  required tools are available
 - `uname -m` reports `aarch64` or `arm64`
 - the VM has an IP address, a default route, and basic internet access
 - the lab user and clean recovery point are ready

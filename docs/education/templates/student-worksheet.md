@@ -41,6 +41,15 @@ that boot. No SSH successes matched in the reviewed journal records.
 | --- | --- | --- | --- | --- |
 | E01 | 2026-12-23 09:10 UTC | Lab 02 Step 2 journal snapshot and classifier | `[session-opened] login[101]: pam_unix(login:session): session opened for user user-A` (VM `vm-A`, consistent aliases) | Local console session opened. Credential method unknown. This message follows the 09:00 UTC Lab 01 baseline. |
 
+## Lab 08 Timeline
+
+Use evidence IDs from the observation log or earlier worksheets. Preserve the
+source scope and time zone, and record unavailable times explicitly.
+
+| Time in UTC or unknown | Evidence ID and source | Guest, replay or control scope | Observation and gap |
+| --- | --- | --- | --- |
+| | | | |
+
 ## Reflection and Handoff
 
 - Answer the lab questions using evidence IDs.

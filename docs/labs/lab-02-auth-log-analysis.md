@@ -442,6 +442,6 @@ Save the completed report with the Lab 01 baseline and other ARM-SecNet notes. T
 
 Review any unexplained event using trusted operating system documentation and the evidence already collected. Do not change the VM until the relevant timestamps, usernames, commands, and log entries have been recorded.
 
-This completes the core lab sequence. Use the [submission instructions](../education/learner-guide.md#submit-your-work)
-to review both reports. Continue with [optional Lab 03](lab-03-sentinellite-dashboard.md)
-if you want to explore synthetic reports and a static dashboard.
+Use the [submission instructions](../education/learner-guide.md#submit-your-work)
+to review both reports. Continue the core path with
+[Lab 04 — Defensive Linux Process and Service Investigation](lab-04-linux-process-service-investigation.md).

@@ -8,16 +8,16 @@ The project helps learners build a small, repeatable security lab using UTM, ARM
 
 Latest published release: [ARM-SecNet V1.1.0 SentinelLite Dashboard Lab](https://github.com/kavisara-samarakoon/arm-secnet/releases/tag/v1.1.0-sentinellite-dashboard-lab)  
 Published: `2026-09-13`  
-Current validation result: **29 passed, 0 warnings, 0 failures**
 
 ---
 
 ## Start Learning or Teaching
 
-The ARM-P01 development pack organizes the published labs into a guided learning
-path. Begin with [the learner guide](docs/education/learner-guide.md) for setup,
-Lab 01, Lab 02 and evidence submission. SentinelLite AI is a separate, optional
-Lab 03 extension.
+The V2.0 development curriculum leads from VM setup and a Linux baseline
+through authentication, process and network investigation, firewall and packet
+analysis, and a findings report. Follow the required sequence in the
+[learner guide](docs/education/learner-guide.md) or use the lab links below.
+The core uses one local guest. SentinelLite AI is an optional Lab 03 extension.
 
 Use the [instructor guide](docs/education/instructor-guide.md) to plan sessions,
 review evidence and assess student work with the
@@ -255,7 +255,15 @@ Lab 02 helps learners inspect:
 
 ---
 
-### 5. Run Lab 03 — SentinelLite AI Local CLI and Static Dashboard
+### 5. Complete the Defensive Investigation Labs
+
+1. [Lab 04 — Defensive Linux Process and Service Investigation](docs/labs/lab-04-linux-process-service-investigation.md)
+2. [Lab 05 — Network Visibility and Investigation](docs/labs/lab-05-network-visibility-investigation.md)
+3. [Lab 06 — Linux Firewall Fundamentals](docs/labs/lab-06-linux-firewall-fundamentals.md)
+4. [Lab 07 — Defensive Packet Analysis](docs/labs/lab-07-defensive-packet-analysis.md)
+5. [Lab 08 — Guided Incident Investigation and Findings Report](docs/labs/lab-08-guided-incident-investigation.md)
+
+### Optional Lab 03 — SentinelLite AI Local CLI and Static Dashboard
 
 Read:
 
@@ -330,6 +338,7 @@ Open the HTML file manually in a browser to view the local static dashboard.
 - [Project Overview](docs/overview.md)
 - [Safety Rules](docs/safety.md)
 - [V1 Topology](docs/topology.md)
+- [V2.0 Roadmap](docs/roadmap.md)
 
 ### Setup Guides
 
@@ -340,6 +349,11 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 - [Lab 01 — Linux Baseline Investigation](docs/labs/lab-01-linux-baseline.md)
 - [Lab 02 — Authentication Log Analysis](docs/labs/lab-02-auth-log-analysis.md)
+- [Lab 04 — Defensive Linux Process and Service Investigation](docs/labs/lab-04-linux-process-service-investigation.md)
+- [Lab 05 — Network Visibility and Investigation](docs/labs/lab-05-network-visibility-investigation.md)
+- [Lab 06 — Linux Firewall Fundamentals](docs/labs/lab-06-linux-firewall-fundamentals.md)
+- [Lab 07 — Defensive Packet Analysis](docs/labs/lab-07-defensive-packet-analysis.md)
+- [Lab 08 — Guided Incident Investigation and Findings Report](docs/labs/lab-08-guided-incident-investigation.md)
 - [Lab 03 — SentinelLite AI Local CLI and Static Dashboard (optional)](docs/labs/lab-03-sentinellite-dashboard.md)
 
 ### Evidence and Demo
@@ -361,8 +375,12 @@ Open the HTML file manually in a browser to view the local static dashboard.
 
 Run `bash scripts/validate-lab.sh` from the repository root. A passing run
 reports 29 required files present and 13 of 13 historical screenshot hashes verified.
-The validator checks repository files and screenshot integrity. It does not install
-or run SentinelLite or perform a fresh ARM64 VM validation.
+The education validator checks curriculum structure, navigation and Markdown
+links. The regression suite checks these rules against disposable fixtures and
+checks the syntax of the new lab commands. The repository checks cover files
+and historical screenshot integrity. ARM64 guest runs are recorded separately
+during batch review. See the [roadmap](docs/roadmap.md) for the later clean-VM
+release qualification.
 
 GitHub Actions runs the validator, regression suite and committed whitespace
 check on pull requests and pushes to `main`. See
@@ -486,8 +504,16 @@ arm-secnet/
 │   └── labs/
 │       ├── lab-01-linux-baseline.md
 │       ├── lab-02-auth-log-analysis.md
-│       └── lab-03-sentinellite-dashboard.md
+│       ├── lab-03-sentinellite-dashboard.md
+│       ├── lab-04-linux-process-service-investigation.md
+│       ├── lab-05-network-visibility-investigation.md
+│       ├── lab-06-linux-firewall-fundamentals.md
+│       ├── lab-07-defensive-packet-analysis.md
+│       └── lab-08-guided-incident-investigation.md
 ├── scripts/
+│   ├── isolated-network-lab.sh
+│   ├── test-validation.sh
+│   ├── validate-education.py
 │   └── validate-lab.sh
 ├── .github/
 │   └── workflows/
@@ -528,9 +554,8 @@ V2.0 is planned as a complete local-first defensive cybersecurity and networking
 training product for Apple Silicon and ARM64 Linux. SentinelLite AI remains an
 optional integration, and the core learning path requires no paid cloud services.
 
-ARM-P01, Education Pack and Product Foundation, is authorized for development.
 ARM-C0, the Azure/Terraform extension, is paused. See the [V2.0 roadmap](docs/roadmap.md)
-for the four development batches and their acceptance criteria.
+for development batches and acceptance criteria.
 
 ---
 
