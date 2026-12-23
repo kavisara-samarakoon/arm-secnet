@@ -2,7 +2,9 @@
 
 **Defensive security labs for Apple Silicon — from zero setup to first investigation.**
 
-This guide creates the single ARM64 Linux Security VM used by ARM-SecNet V1. The instructions use UTM on an Apple Silicon Mac and keep the VM on UTM Shared/NAT networking.
+Prepare one ARM64 Linux VM in UTM on an Apple Silicon Mac. Use Shared/NAT
+without port forwarding. The [compatibility reference](compatibility.md)
+describes runtime evidence for the V2.0 development curriculum.
 
 ## Learning Outcome
 
@@ -14,11 +16,7 @@ After completing this guide, the learner should be able to:
 - confirm the operating system architecture and network access
 - prepare a clean VM for the first defensive investigation lab
 
-## V1 VM Purpose
-
-ARM-SecNet V1 uses one Linux VM for beginner-friendly defensive security work. The VM will be used to review system information, users, services, network settings, and authentication logs.
-
-The V1 topology is:
+## Lab VM Topology
 
 ```text
 Apple Silicon Mac
@@ -66,7 +64,7 @@ Use **Virtualize**, not **Emulate**, because both the Apple Silicon host and the
 
 ## Configure CPU, RAM, Disk, and Network
 
-Configure the VM with these V1 settings:
+Configure the VM using the following settings.
 
 1. Set CPU cores to **2**.
 2. Set memory to **4096 MB** when the Mac has enough RAM. Use **2048 MB** on a lower-memory host.
@@ -76,7 +74,8 @@ Configure the VM with these V1 settings:
 6. Save the VM.
 7. Open the VM settings and confirm that its network mode is **Shared Network** or **Shared/NAT**.
 
-Leave other hardware options at their UTM defaults. ARM-SecNet V1 does not require additional network adapters.
+Leave other hardware options at their UTM defaults and use one network adapter.
+Keep port forwarding disabled.
 
 ## Install ARM64 Linux
 
@@ -99,131 +98,71 @@ Start the VM and follow the Ubuntu Server or Debian installer.
 
 ## First Boot Checklist
 
-After the first successful boot, sign in and confirm:
+1. Sign in as the regular lab user after rebooting from the virtual disk.
+2. Check `uname -m` for `aarch64` or `arm64` and check the UTC clock with
+   `date -u`. When `ip` is available, check `ip addr` and `ip route` locally
+   for a guest address and default route. Check UTM for Shared/NAT with port
+   forwarding disabled. Keep addresses and routing details private.
+3. Put a complete trusted copy of ARM-SecNet inside the guest. Use Python
+   3.10 or newer for the core labs. If `python3` is missing or too old,
+   follow the learner guide's [missing-tool procedure](../education/learner-guide.md#prepare-missing-tools)
+   or use an instructor-approved image with the required Python.
+4. Use the regular account approved by the instructor. If a separate account
+   is needed, ask the VM owner or instructor to provision it and the authorized
+   `sudo` path described in the labs.
 
-- [ ] the login prompt appears without the installer
-- [ ] the account password works
-- [ ] the hostname is correct
-- [ ] the VM has a network interface and IP address
-- [ ] the default route is present
-- [ ] the system reports an ARM64 architecture
-- [ ] the date and time are reasonable
+## Check Environment Readiness
 
-Display basic system details with:
-
-```bash
-hostnamectl
-```
-
-## Update the System
-
-The package preparation steps below are for a fresh, disposable teaching VM
-without an active firewall policy. For an existing VM with active firewall
-policies, ask the instructor to manage updates and tool installation. Package
-maintainer scripts and dependency changes can affect the ordinary guest.
-
-Before running updates, sign in as the initial regular user and verify that
-`sudo` works.
+Run from the repository root inside the booted guest as the regular lab user.
 
 ```bash
-sudo -v
+python3 -B scripts/check-readiness.py
 ```
 
-Enter your own account password if prompted and check for errors. If `sudo` is
-missing or your account is denied, stop here and ask the VM owner or instructor
-to provision the authorized administrative path. This also applies to an
-existing Debian image installed with a root password.
+An optional host run of the same command identifies an Apple Silicon macOS
+environment and points to the UTM checklist. Run it again inside the VM to
+check guest prerequisites. Add `--with-sentinellite` inside the guest to
+include Lab 03 Python, virtual environment and tagged-source Git checks.
 
-Use the instructor's prepared image or maintenance instructions for system
-updates. Keep firewall package upgrades and reinstalls outside learner preparation.
+| Result | Meaning |
+| --- | --- |
+| `PASS` | The specific prerequisite was observed. A command check establishes its availability on the current `PATH`. |
+| `WARN` | A fallback, an environment difference or an optional prerequisite needs attention. |
+| `FAIL` | A required prerequisite is missing or cannot be verified, or the execution environment is unsupported. |
+| `UNVERIFIED` | Verify the capability manually in the documented setup or lab procedure. |
 
-## Install Basic Tools
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Host detected or guest checks found no blocking issue. Review warnings and pending manual checks, including any unverified distribution or systemd metadata. |
+| `1` | A required guest prerequisite is missing, a required helper is unreadable or cannot be verified as a regular file, or no supported log source can be observed. |
+| `2` | Unsupported OS or architecture, detected container, unverified container markers, or invalid arguments. |
 
-Check for the general-purpose utilities needed by your lab. Use the
+For missing tools, use the learner guide's
 [missing-tool procedure](../education/learner-guide.md#prepare-missing-tools)
-for packages you need and have confirmed absent. The V1 setup may use
-`curl`, `wget`, `git`, `net-tools`, `lsof`, `htop`, `tree` and `jq`.
+and rerun the checker. Use an instructor-prepared image when an existing
+guest has active firewall policies. Internet access is needed for initial
+downloads and any package preparation. The checker runs offline, starts no
+subprocesses and uses no elevated privileges. It reports fixed tool and
+environment categories without hostnames, account names, addresses, routes or
+log contents.
 
-These packages support system inspection and normal lab setup. They do not change the single-VM V1 topology.
-
-## Confirm ARM64 Architecture
-
-Run:
-
-```bash
-uname -m
-```
-
-The expected result is:
-
-```text
-aarch64
-```
-
-Some tools or documentation may use the name `arm64` instead. For this project, `aarch64` and `arm64` both describe the expected 64-bit ARM architecture.
-
-You can also review the architecture shown by:
-
-```bash
-hostnamectl
-```
-
-If the system reports `x86_64` or `amd64`, the wrong installation image was used.
-
-## Confirm Network Access
-
-Display the VM's interfaces and addresses:
-
-```bash
-ip addr
-```
-
-Display its routes:
-
-```bash
-ip route
-```
-
-There should normally be an IP address on the main network interface and a line beginning with `default` in the route output.
-
-Test basic internet access:
-
-```bash
-ping -c 4 1.1.1.1
-```
-
-A successful response confirms basic network reachability. This test does not scan or target a service.
-
-## Create a Lab User
-
-Create a separate account for routine lab work:
-
-```bash
-sudo adduser labuser
-```
-
-Follow the prompts and set a strong password. Confirm the account:
-
-```bash
-id labuser
-```
-
-Only grant administrative access if the lab user needs to run the documented `sudo` commands:
-
-```bash
-sudo usermod -aG sudo labuser
-```
-
-Sign out and sign back in as `labuser` before beginning the labs so any group change takes effect.
+Before starting the relevant labs, verify the Lab 02 log source, permissions
+and window coverage, and the Lab 04 systemd and journal observations or fallback.
+Verify the loopback-only listener in Lab 05. For Labs 06–07 the instructor
+should confirm the approved sudo path and isolated firewall and capture
+procedures from the VM console, including cleanup. A readiness pass leaves
+these runtime checks pending. [Repository validation](../../README.md#validation)
+checks repository content, fixtures and syntax.
 
 ## Snapshot Recommendation
 
-Create a clean recovery point after the VM is installed, updated, and checked.
+Create a clean recovery point after the VM is installed and the initial
+readiness checks and package preparation are complete.
 
 1. Shut down Linux normally.
 2. Confirm that the VM is fully stopped in UTM.
 3. Use UTM's snapshot option if it is available for the selected configuration. Otherwise, make a backup copy or clone of the stopped VM.
-4. Name the recovery point `ARM-SecNet-V1-Clean` and record the date.
+4. Name the recovery point `ARM-SecNet-Clean` and record the date.
 
 Keep the recovery copy powered off. It is a backup, not a second active lab VM.
 
@@ -273,17 +212,9 @@ Shut it down before changing resources. Confirm that it uses **Virtualize**, the
 
 ARM-SecNet is a defensive cybersecurity and networking lab toolkit. Use this VM only for local learning, system review, log analysis, and other authorized defensive exercises.
 
-Do not scan public targets, attack systems, collect real credentials, or expose the VM unnecessarily. Keep the VM on UTM Shared/NAT networking for V1.
+Do not scan public targets, attack systems, collect real credentials, or expose the VM unnecessarily. Keep the VM on UTM Shared/NAT without port forwarding.
 
 ## Next Step
 
-The ARM64 Linux Security VM is ready when:
-
-- the system boots from its virtual disk
-- the instructor's image or maintenance instructions have been applied and the
-  required tools are available
-- `uname -m` reports `aarch64` or `arm64`
-- the VM has an IP address, a default route, and basic internet access
-- the lab user and clean recovery point are ready
-
-Continue with [Lab 01 — Linux Baseline Investigation](../labs/lab-01-linux-baseline.md).
+Return to the [learner guide](../education/learner-guide.md#complete-the-labs-in-order)
+to start Lab 01, then follow the required lab sequence and record evidence.

@@ -39,6 +39,9 @@ REQUIRED_LABS = (
 OPTIONAL_LAB = PurePosixPath("docs/labs/lab-03-sentinellite-dashboard.md")
 TEACHING_SEQUENCE = (*REQUIRED_LABS, OPTIONAL_LAB)
 TASK_MARKER = re.compile(r"^\[[ xX]\](?=\s|$)")
+OPTIONAL_STATUS = r"optional(?: extension)?(?: after the core| \(after the core\))?"
+DURATION = r"(?:, \d+(?:[-–]\d+)? min)?"
+MARKDOWN_COMMENT = re.compile(r"<!--.*?-->", re.S)
 LAB_SECTIONS = (
     "Learning Outcomes",
     "Prerequisites",
@@ -57,22 +60,25 @@ def inline_text(tokens):
     )
 
 
-def headings(tokens):
-    anchors = set()
+def heading_stem(title):
+    return "".join(
+        "-" if char == " " else char
+        for char in title.strip().lower()
+        if char in " -_" or unicodedata.category(char)[0] in "LMN"
+    )
+
+
+def heading_anchors(tokens):
+    anchors = {}
     for index, token in enumerate(tokens[:-1]):
         if token.type != "heading_open":
             continue
-        title = inline_text(tokens[index + 1].children or []).strip().lower()
-        stem = "".join(
-            "-" if char == " " else char
-            for char in title
-            if char in " -_" or unicodedata.category(char)[0] in "LMN"
-        )
+        stem = heading_stem(inline_text(tokens[index + 1].children or []))
         slug, suffix = stem, 1
         while slug in anchors:
             slug = f"{stem}-{suffix}"
             suffix += 1
-        anchors.add(slug)
+        anchors[slug] = token
     return anchors
 
 
@@ -95,67 +101,176 @@ def git_paths(root):
     }
 
 
-def level_two_sections(tokens):
+def without_blockquotes(tokens):
+    depth = 0
+    for token in tokens:
+        if token.type == "blockquote_open":
+            depth += 1
+        elif token.type == "blockquote_close":
+            depth -= 1
+        elif not depth:
+            yield token
+
+
+def normalized_text(tokens):
+    return " ".join(inline_text(tokens).casefold().split())
+
+
+def level_two_sections(tokens, required, path, problems, *, anchors=None):
+    """Select curriculum sections and verify their entry fragments when supplied."""
+    expected = {title.casefold(): title for title in required}
+    stems = {heading_stem(title): title for title in required}
     sections = {}
-    title = None
+    seen = set()
+    current = None
     for index, token in enumerate(tokens):
-        if token.type == "heading_open" and token.tag == "h2":
-            title = inline_text(tokens[index + 1].children or [])
-            sections[title] = []
-        if title is not None:
-            sections[title].append(token)
+        if token.type != "heading_open" or token.level != 0:
+            continue
+        if current and token.tag in {"h1", "h2"}:
+            sections[current] = tokens[start:index]
+            current = None
+        children = tokens[index + 1].children or []
+        matching_title = expected.get(normalized_text(children))
+        title = matching_title or stems.get(heading_stem(inline_text(children)))
+        if title is None:
+            continue
+        if title in seen:
+            problems.append(f"Duplicate curriculum heading in {path}: {title}")
+            continue
+        seen.add(title)
+        if not matching_title or token.tag != "h2" or any(
+            child.type in {"s_open", "s_close", "image"}
+            or (child.type == "html_inline" and not MARKDOWN_COMMENT.fullmatch(child.content))
+            for child in children
+        ):
+            problems.append(f"Expected a live H2 with the curriculum title in {path}: {title}")
+            continue
+        if anchors is not None:
+            fragment = heading_stem(title)
+            if anchors.get(fragment) is not token:
+                problems.append(f"Progression fragment #{fragment} does not resolve to the live H2 in {path}")
+        current, start = title, index + 3
+    if current:
+        sections[current] = tokens[start:]
     return sections
 
 
-def linked_paths(path, tokens):
+def local_target(path, local):
+    if local.startswith("/"):
+        return PurePosixPath(posixpath.normpath(local.lstrip("/")))
+    if local:
+        return PurePosixPath(posixpath.normpath(path.parent / local))
+    return path
+
+
+def linked_destinations(path, tokens):
     for token in tokens:
         for child in token.children or []:
             if child.type == "link_open":
                 link = urlsplit(child.attrGet("href"))
                 if not (link.scheme or link.netloc or not link.path):
-                    local = unquote(link.path)
-                    target = local.lstrip("/") if local.startswith("/") else path.parent / local
-                    yield PurePosixPath(posixpath.normpath(target))
+                    yield local_target(path, unquote(link.path)), unquote(link.fragment)
 
 
-def optional_lab_row(path, tokens):
+def table_rows(tokens):
     cells = []
     for index, token in enumerate(tokens):
-        if token.type == "tr_close":
-            if cells and OPTIONAL_LAB in linked_paths(path, cells[:1]):
-                return [inline_text(cell.children or []) for cell in cells]
-        elif token.type == "tr_open":
+        # table (0), tbody (1), tr (2), td (3), inline (4)
+        if token.type == "tr_close" and token.level == 2:
+            if cells:
+                yield cells
             cells = []
-        elif token.type == "inline" and tokens[index - 1].type == "td_open":
+        elif token.type == "inline" and token.level == 4 and tokens[index - 1].type == "td_open":
             cells.append(token)
-    return []
+
+
+def has_raw_html_blocks(tokens):
+    # A blank line can terminate an HTML block token without closing the tag.
+    # Keep the structural teaching contract in Markdown, with comments allowed.
+    return any(token.type == "html_block" and MARKDOWN_COMMENT.sub("", token.content).strip()
+               for token in tokens)
+
+
+def status_cell_text(cell):
+    children = cell.children or []
+    if any(token.type not in {
+        "text", "em_open", "em_close", "strong_open", "strong_close", "link_open", "link_close",
+    } for token in children):
+        return ""
+    return normalized_text(children)
+
+
+def session_label(number, status, caption):
+    return bool(re.fullmatch(rf"lab {number}(?: [·—-] {status}| \({status}\))", caption))
+
+
+def lab_is_optional(row, learner):
+    if not row:
+        return False
+    caption = status_cell_text(row[0])
+    if learner:
+        return (len(row) > 1 and caption in {"03", "lab 03", "03 · sentinellite ai local cli and static dashboard"}
+                and bool(re.fullmatch(OPTIONAL_STATUS + DURATION, status_cell_text(row[1]))))
+    return session_label("03", OPTIONAL_STATUS, caption)
+
+
+def lab_is_required(row, lab, previous, lab_tokens, learner):
+    number = lab.name.split("-")[1]
+    caption = status_cell_text(row[0])
+    if not learner:
+        return session_label(number, "required", caption)
+
+    captions = {number, f"lab {number}"}
+    for index, token in enumerate(lab_tokens[:-1]):
+        if token.type == "heading_open" and token.level == 0 and token.tag == "h1":
+            title = normalized_text(lab_tokens[index + 1].children or [])
+            match = re.fullmatch(rf"lab {number} [·—-] (.+)", title)
+            if match:
+                captions.update(f"{label} {separator} {match[1]}"
+                                for label in (number, f"lab {number}") for separator in "·—-")
+            break
+    prerequisite = ""
+    if previous:
+        earlier = previous.name.split("-")[1]
+        prerequisite = rf"(?: after lab {earlier}| \(after lab {earlier}\))?"
+    return (len(row) > 1 and caption in captions
+            and bool(re.fullmatch("required" + prerequisite + DURATION, status_cell_text(row[1]))))
 
 
 def has_completion_checklist(tokens):
     items = []
     for index, token in enumerate(tokens[:-2]):
-        if (token.type == "list_item_open" and tokens[index + 1].type == "paragraph_open"
+        if token.type == "heading_open" and token.level == 0:
+            break
+        if (token.type == "list_item_open" and token.level == 1 and token.markup in "-+*"
+                and tokens[index + 1].type == "paragraph_open"
                 and tokens[index + 2].type == "inline"):
-            text = inline_text(tokens[index + 2].children or [])
-            if TASK_MARKER.match(text):
-                items.append(TASK_MARKER.sub("", text, count=1).strip())
+            item = tokens[index + 2]
+            if TASK_MARKER.match(item.content):
+                children = item.children or []
+                if any(child.type in {"s_open", "s_close"} or
+                       (child.type == "html_inline" and not MARKDOWN_COMMENT.fullmatch(child.content))
+                       for child in children):
+                    return False
+                items.append(TASK_MARKER.sub("", inline_text(children), count=1).strip())
     return bool(items) and all(any(char.isalnum() for char in item) for item in items)
 
 
 def check_curriculum(documents):
     problems = []
+    lab_tokens = {lab: list(without_blockquotes(documents.get(lab, []))) for lab in REQUIRED_LABS}
     for lab in REQUIRED_LABS:
         section = "Evidence and Completion" if lab in LABS else "Completion Checklist"
-        sections = level_two_sections(documents.get(lab, []))
-        if not has_completion_checklist(sections.get(section, [])):
+        tokens = lab_tokens[lab]
+        required = LAB_SECTIONS if lab in LABS else (section,)
+        sections = level_two_sections(tokens, required, lab, problems)
+        if has_raw_html_blocks(documents.get(lab, [])) or not has_completion_checklist(sections.get(section, [])):
             problems.append(f"Missing or empty required lab completion checklist: {lab}")
-
-    for lab in LABS:
-        tokens = documents.get(lab, [])
+        if lab not in LABS:
+            continue
         if not has_body_text(tokens):
             problems.append(f"Missing ARM-P02 lab body content: {lab}")
             continue
-        sections = level_two_sections(tokens)
         for section in LAB_SECTIONS:
             if not has_body_text(sections.get(section, [])):
                 problems.append(f"Missing ARM-P02 section content in {lab}: {section}")
@@ -164,23 +279,41 @@ def check_curriculum(documents):
             problems.append(f"Missing ARM-P02 procedure command in {lab}")
 
     readme = PurePosixPath("README.md")
-    if not set(TEACHING_SEQUENCE).issubset(linked_paths(readme, documents.get(readme, []))):
+    readme_links = set(linked_destinations(readme, without_blockquotes(documents.get(readme, []))))
+    if not set(TEACHING_SEQUENCE).issubset(target for target, _ in readme_links):
         problems.append("Missing ARM-P02 lab navigation in README.md")
     for name, section in (
         ("docs/education/learner-guide.md", "Complete the Labs in Order"),
         ("docs/education/instructor-guide.md", "Suggested Sessions"),
     ):
         page = PurePosixPath(name)
-        tokens = level_two_sections(documents.get(page, [])).get(section, [])
-        sequence = tuple(target for target in linked_paths(page, tokens) if target in TEACHING_SEQUENCE)
-        if sequence != TEACHING_SEQUENCE:
+        guide = documents.get(page, [])
+        sections = level_two_sections(list(without_blockquotes(guide)), (section,), page, problems,
+                                      anchors=heading_anchors(guide))
+        tokens = sections.get(section, [])
+        learner = section == "Complete the Labs in Order"
+        if learner:
+            vm_setup = PurePosixPath("docs/setup/arm64-linux-vm-setup.md")
+            progression = (page, heading_stem(section))
+            for source, links in (
+                (readme, readme_links),
+                (vm_setup, linked_destinations(vm_setup, without_blockquotes(documents.get(vm_setup, [])))),
+            ):
+                if progression not in links:
+                    problems.append(f"Missing link to learner progression in {source}")
+        sequence = tuple(target for target, _ in linked_destinations(page, tokens) if target in TEACHING_SEQUENCE)
+        lab_rows = [(target, row) for row in table_rows(tokens) for target, _ in linked_destinations(page, row[:1])
+                    if target in TEACHING_SEQUENCE]
+        if sequence != TEACHING_SEQUENCE or tuple(target for target, _ in lab_rows) != TEACHING_SEQUENCE:
             problems.append(f"Incorrect ARM-P02 lab sequence in {name}")
-        row = optional_lab_row(page, tokens)
-        if section == "Complete the Labs in Order":
-            marked_optional = len(row) > 1 and row[1].partition(",")[0] == "Optional after the core"
-        else:
-            marked_optional = bool(row) and row[0] == "Lab 03 · Optional"
-        if not marked_optional:
+        rows_by_lab = dict(lab_rows)
+        previous = None
+        for lab in REQUIRED_LABS:
+            row = rows_by_lab.get(lab)
+            if row and not lab_is_required(row, lab, previous, lab_tokens[lab], learner):
+                problems.append(f"Lab {lab.name.split('-')[1]} must be marked required in {name}")
+            previous = lab
+        if has_raw_html_blocks(guide) or not lab_is_optional(rows_by_lab.get(OPTIONAL_LAB, []), learner):
             problems.append(f"Lab 03 must be marked optional in {name}")
 
     for problem in problems:
@@ -191,7 +324,7 @@ def check_curriculum(documents):
 
 
 def check_links(documents, paths):
-    anchors = {path: headings(tokens) for path, tokens in documents.items()}
+    anchors = {path: heading_anchors(tokens) for path, tokens in documents.items()}
     directories = {parent for path in paths for parent in path.parents}
     files = fragments = broken = 0
     for path, tokens in documents.items():
@@ -210,12 +343,7 @@ def check_links(documents, paths):
                 if link.scheme or link.netloc:
                     continue
                 local = unquote(link.path)
-                if local.startswith("/"):
-                    target = PurePosixPath(posixpath.normpath(local.lstrip("/")))
-                elif local:
-                    target = PurePosixPath(posixpath.normpath(path.parent / local))
-                else:
-                    target = path
+                target = local_target(path, local)
                 fragment = unquote(link.fragment)
                 files += bool(local)
                 check_heading = bool(fragment) and (target in documents or not local)

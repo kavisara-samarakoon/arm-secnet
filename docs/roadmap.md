@@ -1,9 +1,10 @@
 # ARM-SecNet V2.0 Roadmap
 
-The revised roadmap is approved for planning, and **ARM-P01 is authorized for
-development**. **ARM-C0 is paused** until the project owner explicitly resumes the
-Azure/Terraform extension after the local-first product work. ARM-P02 through
-ARM-P04 define the planned sequence. Existing approval gates continue to apply.
+ARM-P01 and ARM-P02 have merged. ARM-P03 covers readiness automation,
+curriculum validation and the [compatibility reference](setup/compatibility.md).
+ARM-P04 covers clean-VM qualification and release readiness. **ARM-C0 is paused**
+until the project owner explicitly resumes the Azure/Terraform extension.
+Existing approval gates continue to apply.
 
 V2.0 will give learners a complete local path from Apple Silicon and ARM64 Linux
 setup through defensive investigation and reporting. The core curriculum must be
@@ -17,7 +18,7 @@ AI remains an optional local workflow.
 | **ARM-P01 · Education Pack and Product Foundation** | Learner and instructor start guides, learning objectives, recommended lab sequence, reusable lab and report templates, and evidence guidance. Map the existing labs into the learning path and mark Lab 03 as optional. | A learner and an instructor can follow their entry points through the existing labs and identify prerequisites, expected outputs, and assessment criteria. Repository validation and the historical evidence integrity checks pass. |
 | **ARM-P02 · Complete Defensive Lab Curriculum** | Extend the existing curriculum with local process and service observation, network visibility, firewall fundamentals, packet analysis using lab-generated traffic or fixtures, and a guided investigation that ends in a findings report. | Each lab documents its prerequisites, authorized lab boundary, expected observations, assessment criteria, and any cleanup. Representative ARM64 runs establish that the core curriculum can be completed without SentinelLite AI. |
 | **ARM-P03 · Automation, Compatibility and Product Experience** | Automate repeatable setup checks and validation, improve learner navigation and troubleshooting, and document compatibility by environment. | Automated checks cover supported workflows and common failures. Compatibility claims cite specific tested environments, and the required components are documented separately from the optional SentinelLite workflow. |
-| **ARM-P04 · End-to-End Qualification and V2.0 Release Readiness** | Qualify the full learning path from a clean Apple Silicon/UTM ARM64 VM, verify instructor materials, and prepare the V2.0 release candidate and notes. | Record clean-VM results for the core path, exact versions and results for any optional integration claims, and limitations for untested configurations. Submit the release candidate for explicit release approval. |
+| **ARM-P04 · End-to-End Qualification and V2.0 Release Readiness** | Qualify the full learning path on clean standard Ubuntu Server and Debian ARM64 guests under UTM, verify instructor materials, and prepare the V2.0 release candidate and notes. | Record clean-VM results for the core path, exact versions and results for any optional integration claims, and limitations for untested configurations. Submit the release candidate for explicit release approval. |
 
 ## Review and approval
 
