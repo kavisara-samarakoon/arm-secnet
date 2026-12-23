@@ -140,6 +140,7 @@ run_case 'Fetch missing event commits from origin' 0 'Committed whitespace valid
 
 education_check="$root/scripts/validate-education.py"
 run_case 'ARM-P01 roadmap and education pages' 0 'seven education pages have body content' python3 "$education_check"
+run_case 'ARM-P02 lab structure and navigation' 0 '5 lab pages and 3 navigation entry points checked' python3 "$education_check"
 run_case 'Candidate Markdown links and headings' 0 ', 0 broken' python3 "$education_check"
 cat "$scratch/output"
 
@@ -169,6 +170,58 @@ cp -- "$root/$guide" "$fixture/$guide"
 : > "$fixture/docs/roadmap.md"
 run_case 'Zero-byte approved roadmap' 1 'Missing ARM-P01 body content: docs/roadmap.md' education_fixture
 cp -- "$root/docs/roadmap.md" "$fixture/docs/roadmap.md"
+
+lab04=docs/labs/lab-04-linux-process-service-investigation.md
+rm -- "$fixture/$lab04"
+run_case 'Missing required lab page' 1 "Missing ARM-P02 lab body content: $lab04" education_fixture
+awk '/^## Authorized Scope$/{omit=1; print; next} /^## /{omit=0} !omit' \
+  "$root/$lab04" > "$fixture/$lab04"
+run_case 'Authorized scope heading without body is incomplete' 1 "Missing ARM-P02 section content in $lab04: Authorized Scope" education_fixture
+sed 's/^```bash$/```text/' "$root/$lab04" > "$fixture/$lab04"
+run_case 'Required lab procedure without a Bash command is incomplete' 1 "Missing ARM-P02 procedure command in $lab04" education_fixture
+cp -- "$root/$lab04" "$fixture/$lab04"
+
+sed '/^| \[04 · /d' "$root/$guide" > "$fixture/$guide"
+run_case 'Learner sequence omits a required lab' 1 "Incorrect ARM-P02 lab sequence in $guide" education_fixture
+awk '/^\| \[04 · /{lab04_row=$0; next} {print} /^\| \[05 · /{print lab04_row}' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner sequence puts a prerequisite after its lab' 1 "Incorrect ARM-P02 lab sequence in $guide" education_fixture
+cp -- "$root/$guide" "$fixture/$guide"
+sed '/lab-08-guided-incident-investigation.md/d' "$root/README.md" > "$fixture/README.md"
+run_case 'README navigation omits the capstone' 1 'Missing ARM-P02 lab navigation in README.md' education_fixture
+cp -- "$root/README.md" "$fixture/README.md"
+
+# ARM-P02 review corrections
+instructor=docs/education/instructor-guide.md
+run_case 'Optional Lab 03 and required completion checklists are valid' 0 'ARM-P02 curriculum:' education_fixture
+sed 's/Optional after the core, 45–60/Required after Lab 08, 45–60/' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner guide makes Lab 03 required' 1 "Lab 03 must be marked optional in $guide" education_fixture
+sed 's/Lab 03 · Optional/Lab 03 · Required/' "$root/$instructor" > "$fixture/$instructor"
+both_guides_rejected() {
+  local result code=0
+  result=$(education_fixture) || code=$?
+  printf '%s\n' "$result"
+  [[ "$code" == 1 && "$result" == *"Lab 03 must be marked optional in $guide"* &&
+    "$result" == *"Lab 03 must be marked optional in $instructor"* ]]
+}
+run_case 'Both guides make Lab 03 required without changing link order' 0 'Lab 03 must be marked optional' both_guides_rejected
+cp -- "$root/$guide" "$fixture/$guide"
+run_case 'Instructor guide makes Lab 03 required' 1 "Lab 03 must be marked optional in $instructor" education_fixture
+cp -- "$root/$instructor" "$fixture/$instructor"
+
+lab06=docs/labs/lab-06-linux-firewall-fundamentals.md
+sed '/^- \[ \]/d' "$root/$lab06" > "$fixture/$lab06"
+run_case 'Required completion checklist is removed' 1 "Missing or empty required lab completion checklist: $lab06" education_fixture
+sed 's/^- \[ \].*/- [ ]/' "$root/$lab06" > "$fixture/$lab06"
+run_case 'Required completion checklist has empty task markers' 1 "Missing or empty required lab completion checklist: $lab06" education_fixture
+cp -- "$root/$lab06" "$fixture/$lab06"
+
+lab01=docs/labs/lab-01-linux-baseline.md
+sed '/^- \[ \]/d' "$root/$lab01" > "$fixture/$lab01"
+run_case 'Existing required lab also needs its completion checklist' 1 "Missing or empty required lab completion checklist: $lab01" education_fixture
+cp -- "$root/$lab01" "$fixture/$lab01"
+# End ARM-P02 review corrections
 
 printf '[missing](missing-audit-file.md)\n' > "$probe"
 run_case 'Untracked broken inline link' 1 'missing-audit-file.md (missing repository target)' education_fixture
@@ -420,6 +473,43 @@ run_case 'Lab command collects and classifies the console journal fixture' 0 '[s
 run_case 'Lab command collects and classifies the active file fixture' 0 '[sudo-denied] sudo[106]' mock_collection auth-log 0
 run_case 'Failed journal read cannot become a no-match result' 0 'Journal evidence unavailable (read exit 13)' mock_collection journal 13
 run_case 'Failed active-file read cannot become a no-match result' 0 'Active auth.log evidence unavailable (read exit 13)' mock_collection auth-log 13
+
+check_curriculum_syntax() {
+  python3 - "$root" "$bash_bin" <<'PY'
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from markdown_it import MarkdownIt
+
+root, bash = Path(sys.argv[1]), sys.argv[2]
+parser = MarkdownIt("commonmark")
+bash_blocks = python_blocks = 0
+for path in sorted((root / "docs/labs").glob("lab-0[4-8]-*.md")):
+    for token in parser.parse(path.read_text(encoding="utf-8")):
+        if token.type != "fence" or token.info != "bash":
+            continue
+        location = f"{path.name}:{token.map[0] + 2}"
+        result = subprocess.run([bash, "-n"], input=token.content, text=True)
+        if result.returncode:
+            sys.exit(f"Invalid Bash at {location}")
+        bash_blocks += 1
+        for block in re.findall(r"<<'PY'\n(.*?)\nPY(?:\n|$)", token.content, re.S):
+            compile(block, location, "exec")
+            python_blocks += 1
+if not (bash_blocks and python_blocks):
+    sys.exit("Missing Bash or embedded Python procedure examples")
+print(f"ARM-P02 procedure syntax: {bash_blocks} Bash blocks and {python_blocks} embedded Python blocks")
+PY
+}
+
+network_lab="$root/scripts/isolated-network-lab.sh"
+run_case 'New lab procedure Bash and embedded Python syntax' 0 'ARM-P02 procedure syntax:' check_curriculum_syntax
+cat "$scratch/output"
+run_case 'Isolated network helper rejects an unknown mode' 1 'usage: sudo bash -p' "$bash_bin" -p "$network_lab" other
+run_case 'Isolated network helper rejects direct entry outside its PID namespace' 1 'the private PID and network namespace checks failed' \
+  "$bash_bin" -p "$network_lab" --inside firewall "$scratch"
 
 printf 'Regression cases: %s passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]
