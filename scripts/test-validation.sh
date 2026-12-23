@@ -138,32 +138,288 @@ git -C "$scratch/fetch" remote add origin "$scratch/git"
 cd -- "$scratch/fetch"
 run_case 'Fetch missing event commits from origin' 0 'Committed whitespace validation passed' push_check "$initial" "$clean"
 
-check_relative_links() {
-  local file line target remaining link_pattern='\]\(([^ )]+)\)' count=0 broken=0
-  while IFS= read -r -d '' file; do
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      remaining=$line
-      while [[ "$remaining" =~ $link_pattern ]]; do
-        target=${BASH_REMATCH[1]}
-        remaining=${remaining#*"${BASH_REMATCH[0]}"}
-        case "$target" in
-          *://*|mailto:*|/*|'#'*) continue ;;
-        esac
-        target=${target%%#*}
-        count=$((count + 1))
-        if [[ ! -e "$root/$(dirname -- "$file")/$target" ]]; then
-          printf 'Broken link in %s: %s\n' "$file" "$target"
-          broken=$((broken + 1))
-        fi
-      done
-    done < "$root/$file"
-  done < <(git -C "$root" ls-files -z -- '*.md')
-  printf 'Relative Markdown targets: %s checked, %s broken\n' "$count" "$broken"
-  [[ "$count" -gt 0 && "$broken" -eq 0 ]]
+education_check="$root/scripts/validate-education.py"
+run_case 'ARM-P01 roadmap and education pages' 0 'seven education pages have body content' python3 "$education_check"
+run_case 'Candidate Markdown links and headings' 0 ', 0 broken' python3 "$education_check"
+cat "$scratch/output"
+
+fixture="$scratch/education"
+mkdir "$fixture"
+cp -R "$root/docs" "$root/scripts" "$root/.github" "$root/README.md" \
+  "$root/CONTRIBUTING.md" "$root/LICENSE" "$fixture/"
+git -C "$fixture" init -q --object-format=sha1 .
+git -C "$fixture" add -- .
+guide=docs/education/learner-guide.md
+probe="$fixture/docs/education/audit-probe.md"
+
+education_fixture() {
+  python3 "$education_check" "$fixture"
 }
 
-run_case 'Relative Markdown link targets' 0 ', 0 broken' check_relative_links
-# Report the count as well as the case result.
+run_case 'Clean tracked education fixture' 0 ', 0 broken' education_fixture
+rm -- "$fixture/$guide"
+run_case 'Missing learner guide' 1 "Missing ARM-P01 body content: $guide" education_fixture
+: > "$fixture/$guide"
+run_case 'Zero-byte learner guide' 1 "Missing ARM-P01 body content: $guide" education_fixture
+printf ' \n\t\n' > "$fixture/$guide"
+run_case 'Whitespace-only learner guide' 1 "Missing ARM-P01 body content: $guide" education_fixture
+printf '# Title only\n\n<!-- draft -->\n' > "$fixture/$guide"
+run_case 'Heading and comment without learner guide body' 1 "Missing ARM-P01 body content: $guide" education_fixture
+cp -- "$root/$guide" "$fixture/$guide"
+: > "$fixture/docs/roadmap.md"
+run_case 'Zero-byte approved roadmap' 1 'Missing ARM-P01 body content: docs/roadmap.md' education_fixture
+cp -- "$root/docs/roadmap.md" "$fixture/docs/roadmap.md"
+
+printf '[missing](missing-audit-file.md)\n' > "$probe"
+run_case 'Untracked broken inline link' 1 'missing-audit-file.md (missing repository target)' education_fixture
+printf '[missing][ref]\n\n[ref]: missing-audit-file.md\n' > "$probe"
+run_case 'Untracked broken reference link' 1 'missing-audit-file.md (missing repository target)' education_fixture
+printf '[missing](missing-audit-file.md "A title")\n' > "$probe"
+run_case 'Untracked broken titled link' 1 'missing-audit-file.md (missing repository target)' education_fixture
+printf '[missing](\nmissing-audit-file.md\n)\n' > "$probe"
+run_case 'Untracked broken multiline link' 1 'missing-audit-file.md (missing repository target)' education_fixture
+printf '[missing](#no-such-heading)\n' > "$probe"
+run_case 'Untracked broken same-page fragment' 1 '#no-such-heading (missing Markdown heading)' education_fixture
+printf '[missing](learner-guide.md#no-such-heading)\n' > "$probe"
+run_case 'Untracked broken cross-page fragment' 1 'learner-guide.md#no-such-heading (missing Markdown heading)' education_fixture
+git -C "$fixture" add -- docs/education/audit-probe.md
+printf '| Link |\n| --- |\n| [missing](missing-audit-file.md) |\n' > "$probe"
+run_case 'Tracked broken link in a table' 1 'missing-audit-file.md (missing repository target)' education_fixture
+printf '![missing](no-image.png)\n' > "$probe"
+run_case 'Tracked broken image' 1 'no-image.png (missing repository target)' education_fixture
+printf '[wrong case](Learner-Guide.md)\n' > "$probe"
+run_case 'Tracked link with wrong case' 1 'Learner-Guide.md (missing repository target)' education_fixture
+printf '[wrong case](learner-guide.md#Submit-Your-Work)\n' > "$probe"
+run_case 'Tracked fragment with wrong case' 1 'learner-guide.md#Submit-Your-Work (missing Markdown heading)' education_fixture
+cat > "$probe" <<'MARKDOWN'
+# Repeat!
+
+# Repeat!
+
+## Café with `code`
+
+[same page](#repeat-1), [encoded heading](#caf%C3%A9-with-code),
+[valid angle](<learner-guide.md>), [cross-page][target],
+[root](/docs/education/learner-guide.md#submit-your-work)
+
+[target]: learner-guide.md#submit-your-work "Title"
+
+```text
+[example](missing-audit-file.md)
+```
+
+<!-- [comment](missing-audit-file.md) -->
+
+`[inline example](missing-audit-file.md)`
+MARKDOWN
+run_case 'Valid anchors, angle and reference links; code and comments ignored' 0 ', 0 broken' education_fixture
+
+cd -- "$root"
+review="$root/scripts/review-auth-logs.py"
+start=2026-12-23T09:00:00Z
+end=2026-12-23T09:30:00Z
+auth="$scratch/auth.log"
+journal="$scratch/journal.jsonl"
+cat > "$auth" <<'LOG'
+2026-12-23T08:59:59Z vm-A sshd[1]: Accepted publickey for earlier
+2026-12-23T10:00:00+01:00 vm-A login[101]: pam_unix(login:session): session opened for user learner(uid=1000) by LOGIN(uid=0)
+2026-12-23T09:12:00Z vm-A systemd[1]: Optional example service failed.
+2026-12-23T09:14:00Z vm-A sshd-auth[103]: Invalid user sample
+2026-12-23T09:14:01Z vm-A sshd-auth[103]: Failed password for invalid user sample
+2026-12-23T09:15:00Z vm-A sshd-session[104]: Accepted publickey for user-A
+2026-12-23T09:15:01Z vm-A sshd-session[104]: pam_unix(sshd:session): session opened for user user-A
+2026-12-23T09:17:00Z vm-A login[101]: pam_unix(login:session): session closed for user learner
+2026-12-23T09:18:00Z vm-A sudo[105]: user-A : TTY=tty1 ; USER=root ; COMMAND=/usr/bin/printf 'authentication failure'
+2026-12-23T09:19:00Z vm-A sudo[106]: user-A : user NOT in sudoers ; TTY=tty1 ; USER=root ; COMMAND=/usr/bin/true
+2026-12-23T09:20:00Z vm-A sudo[105]: pam_unix(sudo:session): session opened for user root
+2026-12-23T09:21:00Z vm-A sshd[107]: Connection closed [preauth]
+2026-12-23T09:22:00Z vm-A sudo[108]: user-A : policy plugin error ; TTY=tty1 ; USER=root ; COMMAND=/usr/bin/true
+2026-12-23T09:23:00Z vm-A sudo[109]: user-A : user NOT authorized on host ; TTY=tty1 ; USER=root ; COMMAND=/usr/bin/true
+2026-12-23T09:30:00Z vm-A sshd[2]: Accepted publickey for outside
+LOG
+python3 - "$auth" "$journal" <<'PY'
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+
+source, destination = map(Path, sys.argv[1:])
+with destination.open("w") as output:
+    for line in source.read_text().splitlines():
+        stamp, _, record = line.split(" ", 2)
+        process, message = record.split(": ", 1)
+        program, pid = process.rstrip("]").split("[")
+        instant = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+        data = {"__REALTIME_TIMESTAMP": str(int(instant.timestamp()) * 1_000_000), "_PID": pid, "MESSAGE": message}
+        data["_COMM" if program == "login" else "SYSLOG_IDENTIFIER"] = program
+        print(json.dumps(data), file=output)
+PY
+
+check_event_rows() {
+  local source="$1" snapshot="$2"
+  python3 "$review" "$source" "$start" "$end" "$snapshot" > "$scratch/review-result" || return
+  sed -n 's/^.*\[\([a-z-]*\)\] \([a-z-]*\[[0-9]*\]\): .*/\1 \2/p' \
+    "$scratch/review-result" > "$scratch/actual-rows"
+  diff -u "$scratch/expected-rows" "$scratch/actual-rows" || return
+  cat "$scratch/review-result"
+}
+cat > "$scratch/expected-rows" <<'ROWS'
+session-opened login[101]
+attempt sshd-auth[103]
+auth-failure sshd-auth[103]
+auth-success sshd-session[104]
+session-opened sshd-session[104]
+session-closed login[101]
+sudo-command sudo[105]
+sudo-denied sudo[106]
+sudo-session-opened sudo[105]
+review sshd[107]
+review sudo[108]
+sudo-denied sudo[109]
+ROWS
+run_case 'Authentication file: offset, bounds, console, SSH and sudo classes' 0 'Window records: 13; observed extent: 2026-12-23T09:00:00Z to 2026-12-23T09:23:00Z' check_event_rows auth-log "$auth"
+run_case 'Structured journal: console without SSH wording, source fallback and outcomes' 0 'Window records: 13; observed extent: 2026-12-23T09:00:00Z to 2026-12-23T09:23:00Z' check_event_rows journal "$journal"
 cat "$scratch/output"
+
+console="$scratch/audit-console.jsonl"
+cat > "$console" <<'JSON'
+{"__REALTIME_TIMESTAMP":"1798017000000000","SYSLOG_IDENTIFIER":"login","_PID":"101","MESSAGE":"pam_unix(login:session): session opened for user learner(uid=1000) by LOGIN(uid=0)"}
+{"__REALTIME_TIMESTAMP":"1798017120000000","SYSLOG_IDENTIFIER":"systemd","MESSAGE":"Optional example service failed."}
+JSON
+printf 'session-opened login[101]\n' > "$scratch/expected-rows"
+run_case 'Original audit console-only fixture without login history or SSH' 0 '2026-12-23T09:10:00Z [session-opened] login[101]' check_event_rows journal "$console"
+cat "$scratch/output"
+
+sed -n '3p' "$auth" > "$scratch/service-only"
+run_case 'Usable window with no scoped matches' 0 'No scoped messages matched in the usable window records.' python3 "$review" auth-log "$start" "$end" "$scratch/service-only"
+sed -n '1p' "$auth" > "$scratch/older-only"
+run_case 'Retained file evidence outside the requested window' 0 'No usable timestamped records in the requested window; activity is unknown.' python3 "$review" auth-log "$start" "$end" "$scratch/older-only"
+: > "$scratch/empty-journal"
+run_case 'Empty journal read is an unknown activity window' 0 'activity is unknown' python3 "$review" journal "$start" "$end" "$scratch/empty-journal"
+printf 'Dec 23 09:10:00 vm-A login[101]: pam_unix(login:session): session opened for user learner\n' > "$scratch/legacy-log"
+run_case 'Yearless auth.log is reported as unusable' 0 'Unusable input records: 1' python3 "$review" auth-log "$start" "$end" "$scratch/legacy-log"
+printf '%s\n' '{"__REALTIME_TIMESTAMP":"1798017000000000","_COMM":"login","MESSAGE":[1,2]}' '{' > "$scratch/partial-journal"
+run_case 'Malformed journal line and non-text message are reported' 0 'Unusable input records: 1; scoped records without text: 1' python3 "$review" journal "$start" "$end" "$scratch/partial-journal"
+run_case 'Missing snapshot is unavailable' 1 'Snapshot unavailable:' python3 "$review" journal "$start" "$end" "$scratch/missing.jsonl"
+run_case 'Ill-formed requested time is rejected' 2 'use a UTC timestamp' python3 "$review" journal '2026-12-23 09:00' "$end" "$console"
+run_case 'Non-increasing review window is rejected' 2 'start must be earlier than end' python3 "$review" journal "$end" "$start" "$console"
+
+# Exercise the actual lab fences. The fake reader can emit partial output before
+# failing so the test can verify that the classifier never reviews it.
+lab="$root/docs/labs/lab-02-auth-log-analysis.md"
+for title in '## Step 1: Fix the Review Window and Check Log Coverage' \
+  '### Read the system journal' '### Read the active authentication log when present'; do
+  case "$title" in
+    '## Step 1:'*) snippet=window ;;
+    *journal) snippet=journal ;;
+    *) snippet=auth-log ;;
+  esac
+  awk -v heading="$title" -v opening='```bash' -v closing='```' '
+    $0 == heading { found = 1; next }
+    found && $0 == opening { code = 1; next }
+    code && $0 == closing { exit }
+    code { print }
+  ' "$lab" > "$scratch/$snippet.sh"
+  [[ -s "$scratch/$snippet.sh" ]]
+done
+
+mkdir "$scratch/capture" "$scratch/mock"
+cat > "$scratch/mock/sudo" <<'SHIM'
+#!/usr/bin/env bash
+if [[ -n "${reader_trace:-}" ]]; then
+  printf '%s\n' "$1" >> "$reader_trace"
+fi
+case "$1" in
+  journalctl)
+    [[ "$#" == 7 && "$2" == --system && "$3" == --no-pager &&
+      "$4" == '--since=2026-12-23 09:00:00 UTC' && "$5" == '--until=2026-12-23 09:30:00 UTC' &&
+      "$6" == --output=json && "$7" == --output-fields=SYSLOG_IDENTIFIER,_COMM,_PID,SYSLOG_PID,MESSAGE ]] || exit 64
+    cat "$console" ;;
+  cat)
+    [[ "$2 $3" == "-- /var/log/auth.log" ]] || exit 64
+    cat "$auth" ;;
+  *) exit 64 ;;
+esac
+if [[ "$read_status" != 0 ]]; then
+  printf 'Fixture reader: Permission denied\n' >&2
+fi
+exit "$read_status"
+SHIM
+cat > "$scratch/mock/date" <<'SHIM'
+#!/usr/bin/env bash
+[[ "$#" == 2 && "$1" == -u && "$2" == '+%Y-%m-%dT%H:%M:%SZ' ]] || exit 64
+printf '%s\n' "$collection_clock"
+SHIM
+chmod +x "$scratch/mock/sudo" "$scratch/mock/date"
+
+replay_window() {
+  local kind="$1" requested_start="$2" requested_end="$3" clock="$4" read_sources="$5"
+  local learner_home
+  learner_home=$(mktemp -d "$scratch/learner.XXXXXX") || return
+  mkdir "$learner_home/prior-capture" || return
+  printf '%s\n' "$kind" "$requested_start" "$requested_end" |
+    env PATH="$scratch/mock:$PATH" TZ=Pacific/Honolulu HOME="$learner_home" collection_clock="$clock" \
+      capture="$learner_home/prior-capture" reader_trace="$learner_home/readers" read_status=0 \
+      auth="$auth" console="$journal" "$bash_bin" -c '
+        source "$1"
+        if [[ "$4" == read ]]; then
+          source "$2"
+          source "$3"
+        fi
+        if [[ -d "$capture" ]]; then
+          printf "Capture ready.\n"
+        fi
+      ' lab02 "$scratch/window.sh" "$scratch/journal.sh" "$scratch/auth-log.sh" "$read_sources" || return
+  if [[ -f "$learner_home/readers" ]]; then
+    printf 'Readers invoked: %s\n' "$(paste -sd ',' "$learner_home/readers")"
+  fi
+}
+
+check_assigned_replay() {
+  local clock result
+  for clock in 2026-12-23T09:35:00Z 2026-12-23T10:10:00Z; do
+    result=$(replay_window assigned "$start" "$end" "$clock" read) || return
+    printf '%s\n' "$result"
+    [[ "$result" == *"Window: assigned"* && "$result" == *"End: $end (excluded)"* &&
+      "$result" == *"Collection started: $clock"* && "$result" == *'Readers invoked: journalctl,cat'* ]] || return 1
+    [[ "$(printf '%s\n' "$result" | grep -Fc "Requested UTC interval: $start inclusive to $end exclusive")" == 2 &&
+      "$(printf '%s\n' "$result" | grep -Fc '[session-opened] login[101]')" == 2 &&
+      "$result" != *'outside'* ]] || return 1
+  done
+}
+
+check_rejected_window() {
+  local result
+  result=$(replay_window "$1" "$2" "$3" 2026-12-23T09:35:00Z read 2>&1) || return
+  printf '%s\n' "$result"
+  [[ "$result" == *'Journal read skipped.'* && "$result" == *'Active auth.log read skipped.'* &&
+    "$result" != *'Capture ready.'* && "$result" != *'Readers invoked:'* ]]
+}
+
+run_case 'Assigned window survives two clocks and both documented readers' 0 'Collection started: 2026-12-23T10:10:00Z' check_assigned_replay
+run_case 'Self-selected window accepts a recorded explicit end' 0 "End: $end (excluded)" replay_window self-selected "$start" "$end" 2026-12-23T09:35:00Z skip
+run_case 'Only a self-selected blank end uses the UTC collection clock' 0 'End: 2026-12-23T09:35:00Z (excluded)' replay_window self-selected "$start" '' 2026-12-23T09:35:00Z skip
+run_case 'Assigned blank end stops both readers' 0 'use a UTC timestamp' check_rejected_window assigned "$start" ''
+run_case 'Impossible calendar date stops both readers' 0 'use a UTC timestamp' check_rejected_window assigned 2026-02-30T09:00:00Z "$end"
+run_case 'Offset spelling stops both readers until converted to canonical UTC' 0 'use a UTC timestamp' check_rejected_window assigned "$start" '2026-12-23T10:30:00+01:00'
+run_case 'Equal bounds stop both readers' 0 'start must be earlier than end' check_rejected_window assigned "$start" "$start"
+run_case 'Reversed bounds stop both readers' 0 'start must be earlier than end' check_rejected_window self-selected "$end" "$start"
+run_case 'Unknown window type stops both readers' 0 'Choose assigned or self-selected.' check_rejected_window other "$start" "$end"
+
+mock_collection() {
+  local source="$1" status="$2" result
+  result=$(env PATH="$scratch/mock:$PATH" start="$start" end="$end" capture="$scratch/capture" \
+    auth="$auth" console="$console" read_status="$status" "$bash_bin" "$scratch/$source.sh" 2>&1) || return
+  printf '%s\n' "$result"
+  if [[ "$status" -ne 0 ]] && [[ "$result" == *'Window records:'* ]]; then
+    return 1
+  fi
+}
+
+run_case 'Lab command collects and classifies the console journal fixture' 0 '[session-opened] login[101]' mock_collection journal 0
+run_case 'Lab command collects and classifies the active file fixture' 0 '[sudo-denied] sudo[106]' mock_collection auth-log 0
+run_case 'Failed journal read cannot become a no-match result' 0 'Journal evidence unavailable (read exit 13)' mock_collection journal 13
+run_case 'Failed active-file read cannot become a no-match result' 0 'Active auth.log evidence unavailable (read exit 13)' mock_collection auth-log 13
+
 printf 'Regression cases: %s passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

@@ -86,7 +86,11 @@ Start the VM and follow the Ubuntu Server or Debian installer.
 2. Select the preferred language, keyboard layout, and time zone.
 3. Keep automatic network configuration enabled. UTM Shared/NAT should provide an address using DHCP.
 4. Set the hostname to a clear name such as `arm-secnet-vm`.
-5. Create the initial administrator account and use a strong, unique password.
+5. On Ubuntu Server, create the initial administrator account with a strong,
+   unique password. On Debian, leave both root-password fields blank and create
+   a regular user with a strong, unique password. Debian disables direct root
+   login on this installer path, installs `sudo` and authorizes the first user.
+   See the [Debian ARM64 installer guide](https://www.debian.org/releases/stable/arm64/ch06s03.en.html#di-user-setup).
 6. Choose guided partitioning with the entire **virtual disk**.
 7. Confirm that the installer is changing the VM's virtual disk, not a host or external disk.
 8. Install the standard system utilities when the installer offers software choices.
@@ -112,6 +116,18 @@ hostnamectl
 ```
 
 ## Update the System
+
+Before running updates, sign in as the initial regular user and verify that
+`sudo` works.
+
+```bash
+sudo -v
+```
+
+Enter your own account password if prompted and check for errors. If `sudo` is
+missing or your account is denied, stop here and ask the VM owner or instructor
+to provision the authorized administrative path. This also applies to an
+existing Debian image installed with a root password.
 
 Refresh the package list:
 

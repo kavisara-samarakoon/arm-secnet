@@ -1,6 +1,8 @@
 # Lab 01 — Linux Baseline Investigation
 
-**Defensive security labs for Apple Silicon — from zero setup to first investigation.**
+**Required · 45–60 minutes after setup**
+
+Start with the [learner guide](../education/learner-guide.md) for VM readiness and submission instructions.
 
 ## Lab Purpose
 
@@ -8,7 +10,7 @@ This lab builds a basic security baseline for the ARM-SecNet V1 Linux VM. A base
 
 The baseline provides a reference for later defensive investigations. Complete the observations before making unnecessary system changes.
 
-## Learning Outcome
+## Learning Objectives
 
 After completing this lab, the learner should be able to:
 
@@ -19,7 +21,7 @@ After completing this lab, the learner should be able to:
 - record observations in a short defensive findings report
 - explain why a known-good baseline is useful during an investigation
 
-## Required Environment
+## Prerequisites
 
 You need:
 
@@ -31,7 +33,7 @@ You need:
 - a terminal inside the VM
 - a text file or notebook for recording evidence
 
-Complete the ARM64 Linux VM setup guide before starting this lab.
+Complete the [ARM64 Linux VM setup guide](../setup/arm64-linux-vm-setup.md) before starting this lab.
 
 ## Safety Scope
 
@@ -228,6 +230,9 @@ If `resolvectl` is not installed or the service is not active, record that obser
 cat /etc/resolv.conf
 ```
 
+If this shows `nameserver 127.0.0.53`, record it as the local `systemd-resolved`
+stub. The fallback may leave the upstream DNS servers unknown.
+
 Do not change network or DNS settings during evidence collection.
 
 ## Step 10: Review Listening Ports
@@ -280,7 +285,7 @@ Review your notes and create a concise baseline record. Include:
 
 Separate direct evidence from your interpretation. For example, record the port and listening address as evidence, then explain why you believe a known service opened it.
 
-## Investigation Questions
+## Reflection Questions
 
 Answer these questions using the evidence you collected:
 
@@ -297,36 +302,20 @@ Answer these questions using the evidence you collected:
 11. Are the system time, uptime, disk use, and memory use reasonable?
 12. Which observation needs the most follow-up, and why?
 
-## Findings Report Template
+## Evidence and Findings Report
 
-Copy and complete this template without including passwords, password hashes, or unnecessary personal information:
+Use the [student worksheet](../education/templates/student-worksheet.md) to
+record the commands, results and timestamps. Cite evidence IDs in the
+[investigation report](../education/templates/investigation-report.md).
 
-```markdown
-# ARM-SecNet Linux Baseline Findings
+Include the ARM64 identity and OS version, the account and service baseline,
+and the network and listener observations. Explain how the evidence supports
+each listener association and record any unresolved association for follow-up.
+Conclude whether this VM can serve as your baseline and save the report for Lab 02.
 
-- System name:
-- Date/time:
-- Architecture:
-- OS version:
-- Active users:
-- Running services of interest:
-- Listening ports:
-- Notable observations:
-- Risk level: Low / Medium / High
-- Recommended next action:
-
-## Evidence Summary
-
-- Commands used:
-- Important output recorded:
-- Items requiring follow-up:
-
-## Conclusion
-
-Write a short conclusion explaining whether this VM can be accepted as the current baseline.
-```
-
-Choose the risk level from the evidence. Explain the reason rather than assigning a level only because a service or port is unfamiliar.
+Review the [evidence checklist](../education/templates/evidence-checklist.md)
+before sharing. The [assessment rubric](../education/templates/assessment-rubric.md)
+explains how the worksheet, interpretation and report are evaluated.
 
 ## ARM64-Specific Note
 
@@ -334,7 +323,19 @@ On Linux, the same 64-bit ARM architecture may be labelled `aarch64` by the kern
 
 Package versions, process names, and service availability can differ from x86-focused tutorials. Use the ARM64 packages supplied by the Ubuntu or Debian repositories and document architecture-related differences instead of treating them as suspicious by default.
 
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| Architecture is `x86_64` or `amd64` | Stop and check the installer image and virtualization mode in the VM setup guide. |
+| `hostnamectl` or `systemctl` cannot reach systemd | Confirm you are in the booted lab guest. Record the service-manager limitation and keep the identity and process evidence from `hostname`, `uname` and `ps`. |
+| `resolvectl` is unavailable | Use the Step 9 resolver fallback and record its source. |
+| A listener has no clear service match | Compare the address and port with the service list. Record uncertainty and leave the VM configuration intact. |
+
 ## Completion Checklist
+
+Each item is a completion gate. Document an unavailable result and any applicable
+fallback using the [assessment rubric](../education/templates/assessment-rubric.md).
 
 - [ ] System name and collection time recorded
 - [ ] ARM64 architecture confirmed as `aarch64` or `arm64`
