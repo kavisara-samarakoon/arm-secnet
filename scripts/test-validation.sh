@@ -210,11 +210,59 @@ cp -- "$root/$guide" "$fixture/$guide"
 run_case 'Instructor guide makes Lab 03 required' 1 "Lab 03 must be marked optional in $instructor" education_fixture
 cp -- "$root/$instructor" "$fixture/$instructor"
 
+sed 's/Optional after the core, 45–60 min/Optional after the core, but required for completion/' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner optional prefix cannot hide mandatory suffix' 1 "Lab 03 must be marked optional in $guide" education_fixture
+sed 's/Optional after the core, 45–60 min/**OPTIONAL extension**/' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner accepts emphasized optional extension without time' 0 'ARM-P02 curriculum:' education_fixture
+sed 's/Optional after the core, 45–60 min/Optional (after the core), 45-60 min/' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner accepts alternate optional punctuation and duration' 0 'ARM-P02 curriculum:' education_fixture
+sed '/^| \[03 · /s/Static Dashboard]/Static Dashboard · Required]/' \
+  "$root/$guide" > "$fixture/$guide"
+run_case 'Learner caption cannot contradict the optional status' 1 "Lab 03 must be marked optional in $guide" education_fixture
+cp -- "$root/$guide" "$fixture/$guide"
+sed 's/Lab 03 · Optional/Lab 03 (Optional extension)/' "$root/$instructor" > "$fixture/$instructor"
+run_case 'Instructor accepts parenthetical optional extension' 0 'ARM-P02 curriculum:' education_fixture
+sed 's/Lab 03 · Optional/Lab 03 · Optional, mandatory to pass/' "$root/$instructor" > "$fixture/$instructor"
+run_case 'Instructor optional caption cannot hide mandatory suffix' 1 "Lab 03 must be marked optional in $instructor" education_fixture
+sed '/^| \[Lab 03 · /s/^/> /' "$root/$instructor" > "$fixture/$instructor"
+run_case 'A quoted optional row cannot supply a live teaching row' 1 "Lab 03 must be marked optional in $instructor" education_fixture
+cp -- "$root/$instructor" "$fixture/$instructor"
+
 lab06=docs/labs/lab-06-linux-firewall-fundamentals.md
 sed '/^- \[ \]/d' "$root/$lab06" > "$fixture/$lab06"
 run_case 'Required completion checklist is removed' 1 "Missing or empty required lab completion checklist: $lab06" education_fixture
 sed 's/^- \[ \].*/- [ ]/' "$root/$lab06" > "$fixture/$lab06"
 run_case 'Required completion checklist has empty task markers' 1 "Missing or empty required lab completion checklist: $lab06" education_fixture
+
+replace_lab06_checklist() {
+  ARM_SECNET_CHECKLIST="$1" awk '/^- \[ \]/{if (!seen++) print ENVIRON["ARM_SECNET_CHECKLIST"]; next} {print}' \
+    "$root/$lab06" > "$fixture/$lab06"
+}
+
+completion_error="Missing or empty required lab completion checklist: $lab06"
+replace_lab06_checklist $'> - [ ] Example task\n> - [x] Example task'
+run_case 'Quoted task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'~~~markdown\n- [ ] Example task\n~~~'
+run_case 'Fenced task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'<!--\n- [ ] Example task\n-->'
+run_case 'Commented task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'<!-- example --> <div hidden> <!-- wrapper -->\n\n- [ ] Example task\n\n</div>'
+run_case 'HTML-hidden task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'    - [ ] Example task'
+run_case 'Indented code task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'### Example\n\n- [ ] Example task'
+run_case 'Task examples in a subsection cannot supply the main checklist' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'- \\[ ] An escaped marker\n- An ordinary item\n  - [ ] Nested task'
+run_case 'Escaped or nested task examples cannot complete a lab' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'- [ ] <!-- example only -->'
+run_case 'Comment-only task text is empty' 1 "$completion_error" education_fixture
+replace_lab06_checklist $'> - [ ] Example task\n\n- [x] A live task with **emphasis** and an inline command.'
+run_case 'A live task counts alongside an example' 0 'ARM-P02 curriculum:' education_fixture
+replace_lab06_checklist $'- [ ]\n- [x] A live task'
+run_case 'A live task does not excuse an empty task on the checklist' 1 "$completion_error" education_fixture
 cp -- "$root/$lab06" "$fixture/$lab06"
 
 lab01=docs/labs/lab-01-linux-baseline.md
@@ -510,6 +558,11 @@ cat "$scratch/output"
 run_case 'Isolated network helper rejects an unknown mode' 1 'usage: sudo bash -p' "$bash_bin" -p "$network_lab" other
 run_case 'Isolated network helper rejects direct entry outside its PID namespace' 1 'the private PID and network namespace checks failed' \
   "$bash_bin" -p "$network_lab" --inside firewall "$scratch"
+
+run_case 'Readiness checker fixture suite' 0 'OK' python3 -B "$root/scripts/test-check-readiness.py"
+cat "$scratch/output"
+run_case 'Curriculum section and status fixture suite' 0 'OK' python3 -B "$root/scripts/test-education-curriculum.py"
+cat "$scratch/output"
 
 printf 'Regression cases: %s passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]
