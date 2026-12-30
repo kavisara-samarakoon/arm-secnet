@@ -54,7 +54,7 @@ as unavailable.
 
 ```bash
 date -u '+%Y-%m-%dT%H:%M:%SZ'
-systemctl show systemd-journald.service \
+systemctl --no-pager show systemd-journald.service \
   --property=Id,LoadState,ActiveState,SubState,MainPID
 journalctl --no-pager --utc -b -u systemd-journald.service -n 6
 systemctl --failed --type=service --no-pager

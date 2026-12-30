@@ -9,6 +9,12 @@ fail() {
   exit 1
 }
 
+executable_dependency() {
+  local target
+  target=$(type -P -- "$1") || return 1
+  [[ -f "$target" && -x "$target" ]]
+}
+
 request() {
   curl -q --noproxy '*' --connect-timeout 2 --max-time 4 --fail \
     --silent --show-error --write-out 'HTTP %{http_code}' "http://127.0.0.1:$1/"
@@ -60,6 +66,22 @@ NFT
   printf 'Isolated ruleset empty.\n'
 }
 
+show_headers() {
+  local decoded=0 row
+  while IFS= read -r row; do
+    [[ "$row" =~ [^[:space:]] ]] || fail 'blank decoded packet row'
+    printf '%s\n' "$row"
+    decoded=$((decoded + 1))
+  done
+  [[ -z "$row" ]] || fail 'unterminated decoded packet row'
+  ((decoded == 4)) || fail "expected four decoded packet rows, got $decoded"
+}
+
+decode_headers() {
+  # pipefail preserves decoder errors even after four complete output rows.
+  tcpdump -nn -tttt -r - | show_headers
+}
+
 capture_exercise() {
   local scratch="$1" capture_pid filter attempt
   filter='ip and tcp and src host 127.0.0.1 and dst host 127.0.0.1 and (port 18080 or port 18081) and (tcp[13] & 0x06 != 0)'
@@ -81,12 +103,20 @@ capture_exercise() {
     { cat "$scratch/tcpdump.log" >&2; fail 'packet capture failed'; }
   cat "$scratch/tcpdump.log"
   printf '\nCaptured IPv4/TCP headers (UTC)\n'
-  tcpdump -nn -tttt -r - < "$scratch/traffic.pcap"
+  decode_headers < "$scratch/traffic.pcap"
+}
+
+owns_listener() {
+  # One ss -H -ltnp row, with one unambiguous process tuple.
+  local row='^[[:blank:]]*LISTEN[[:blank:]]+[0-9]+[[:blank:]]+[0-9]+[[:blank:]]+'
+  row+='127\.0\.0\.1:18080[[:blank:]]+0\.0\.0\.0:\*[[:blank:]]+'
+  row+='users:\(\("[-[:alnum:]_.+]+",pid=([1-9][0-9]*),fd=[0-9]+\)\)[[:blank:]]*$'
+  [[ "$1" =~ $row && "${BASH_REMATCH[1]}" == "$2" ]]
 }
 
 run_isolated() {
   local mode="$1" scratch="$2" original_ns current_ns links addresses listeners server_pid attempt
-  [[ "$(uname -s)" == Linux && "$EUID" == 0 && "$$" == 1 ]] ||
+  [[ "$EUID" == 0 && "$$" == 1 ]] && executable_dependency uname && [[ "$(uname -s)" == Linux ]] ||
     fail 'the private PID and network namespace checks failed'
   original_ns=$(readlink /proc/self/fd/9) ||
     fail 'the launcher did not pass the original network namespace descriptor'
@@ -120,11 +150,11 @@ run_isolated() {
   server_pid=$!
   for ((attempt = 0; attempt < 50; attempt++)); do
     listeners=$(ss -H -ltnp 'sport = :18080')
-    [[ "$listeners" == *"127.0.0.1:18080"* && "$listeners" == *"pid=$server_pid,"* ]] && break
+    owns_listener "$listeners" "$server_pid" && break
     kill -0 "$server_pid" 2>/dev/null || break
     sleep 0.1
   done
-  [[ "$listeners" == *"127.0.0.1:18080"* && "$listeners" == *"pid=$server_pid,"* ]] ||
+  owns_listener "$listeners" "$server_pid" ||
     { cat "$scratch/http.log" >&2; fail 'the expected loopback listener did not become ready'; }
   printf 'Lab listener: %s\n' "$listeners"
 
@@ -149,13 +179,13 @@ fi
 
 [[ "$#" == 1 && ( "$1" == firewall || "$1" == capture ) ]] ||
   fail 'usage: sudo bash -p scripts/isolated-network-lab.sh {firewall|capture}'
-[[ "$(uname -s)" == Linux && "$EUID" == 0 ]] ||
+[[ "$EUID" == 0 ]] && executable_dependency uname && [[ "$(uname -s)" == Linux ]] ||
   fail 'run with approved sudo from inside the authorized Linux lab VM'
 mode="$1"
-tool=nft
-[[ "$mode" == capture ]] && tool=tcpdump
-for dependency in unshare timeout ip ss python3 curl "$tool"; do
-  command -v "$dependency" >/dev/null || fail "missing dependency: $dependency"
+tools=(nft)
+[[ "$mode" == capture ]] && tools=(tcpdump grep)
+for dependency in bash unshare timeout ip ss python3 curl readlink mktemp date rm cat mkdir sleep "${tools[@]}"; do
+  executable_dependency "$dependency" || fail "missing or unsuitable dependency: $dependency"
 done
 
 script=$(readlink -f -- "${BASH_SOURCE[0]}")

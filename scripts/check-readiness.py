@@ -13,10 +13,16 @@ import sys
 
 ARM64 = {"aarch64", "arm64"}
 CORE_COMMANDS = (
-    ("Labs 01, 02 and 04", "bash date hostname id whoami ps python3"),
+    ("Labs 01–02", "hostname id whoami getent uptime df free head dpkg who w groups ls"),
+    ("Labs 01–02 and 04–08", "bash date uname cat ps python3 sudo"),
     ("Labs 01 and 05–07", "ip ss"),
-    ("Labs 04–07", "sleep curl mktemp timeout readlink"),
-    ("Labs 06–07", "sudo unshare lsns cat mkdir rm uname"),
+    ("Labs 02 and 04–07", "sleep sed curl mktemp timeout readlink rm rmdir"),
+)
+# Keep this path aligned with isolated-network-lab.sh. A regular user's
+# PATH may omit sbin, or contain tools the privileged helper cannot see.
+HELPER_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+HELPER_COMMANDS = (
+    ("Labs 06–07", "bash unshare cat mkdir rm uname ip ss python3 curl timeout readlink mktemp date sleep"),
     ("Lab 06", "nft"),
     ("Lab 07", "tcpdump grep"),
 )
@@ -145,15 +151,37 @@ def check_distribution(root):
         report("WARN", "Linux distribution is outside the setup guide targets. Use an instructor-approved image.")
 
 
+def executable(command, path=None):
+    """Check the discovered target without opening or running it."""
+    try:
+        target = shutil.which(command, path=path)
+        return (target is not None and stat.S_ISREG(os.stat(target).st_mode)
+                and os.access(target, os.X_OK))
+    except (OSError, ValueError):
+        return False
+
+
 def check_core(root, scripts):
     failed = False
-    for labs, commands in CORE_COMMANDS:
-        missing = [command for command in commands.split() if not shutil.which(command)]
+    for groups, path, label in ((CORE_COMMANDS, None, "user PATH"),
+                                (HELPER_COMMANDS, HELPER_PATH, "helper PATH")):
+        for labs, commands in groups:
+            missing = [command for command in commands.split() if not executable(command, path)]
+            if missing:
+                report("FAIL", f"{labs}: missing from {label}: {', '.join(missing)}.")
+                failed = True
+            else:
+                report("PASS", f"{labs}: found on {label}: {commands}.")
+    for purpose, path, commands in (
+        ("Lab 01 systemd identity (hostname fallback)", None, "hostnamectl"),
+        ("Instructor teardown before Labs 06–07", HELPER_PATH, "lsns env ls"),
+        ("Archive verification and guest policy comparison", None, "sha256sum"),
+        ("Clean guest provenance and inventory", None, "git dpkg-query"),
+    ):
+        missing = [command for command in commands.split() if not executable(command, path)]
         if missing:
-            report("FAIL", f"{labs}: missing from PATH: {', '.join(missing)}.")
-            failed = True
-        else:
-            report("PASS", f"{labs}: found on PATH: {commands}.")
+            label = "system PATH" if path else "user PATH"
+            report("WARN", f"{purpose}: missing from {label}: {', '.join(missing)}.")
     if sys.version_info < (3, 10):
         report("FAIL", "Lab 02: use Python 3.10+ in the guest and rerun with that python3.")
         failed = True
@@ -179,8 +207,8 @@ def check_core(root, scripts):
     except (OSError, ValueError):
         init = None
     systemd = init == "systemd" and probe_path(root / "run/systemd/system", stat.S_ISDIR)
-    journal = shutil.which("journalctl")
-    if systemd and shutil.which("systemctl") and journal:
+    journal = executable("journalctl")
+    if systemd and executable("systemctl") and journal:
         report("PASS", "systemd PID 1, its runtime directory, systemctl and journalctl were observed.")
     elif not init or not init.isprintable():
         report("UNVERIFIED", "Could not inspect PID 1. Confirm systemd and journal access in the VM for Lab 04.")
@@ -232,7 +260,7 @@ def check_optional():
         report("UNVERIFIED", "Could not inspect the optional venv and ensurepip modules. See Lab 03 prerequisites.")
     if venv_available is False:
         missing.append("venv with pip bootstrap modules")
-    if not shutil.which("git"):
+    if not executable("git"):
         report("WARN", "Git is absent from PATH. Lab 03 uses it for the tagged-source path.")
     else:
         report("PASS", "Git was found on PATH for the tagged-source path.")
@@ -267,6 +295,9 @@ def main(argv=None, root=Path("/"), scripts=Path(__file__).resolve().parent):
         return 2
 
     report("PASS", "ARM64 Linux detected.")
+    if os.geteuid() == 0:
+        report("FAIL", "Run readiness as the regular lab user without sudo. Root can mask missing access.")
+        return 1
     check_distribution(root)
     print("\nCore curriculum")
     failed = check_core(root, scripts)

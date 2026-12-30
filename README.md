@@ -17,7 +17,13 @@ The V2.0 development curriculum leads from VM setup and a Linux baseline
 through authentication, process and network investigation, firewall and packet
 analysis, and a findings report. Follow the required sequence in the
 [learner guide](docs/education/learner-guide.md) or use the lab links below.
-The core uses one local guest. SentinelLite AI is an optional Lab 03 extension.
+The core uses one local guest. Follow **01 → 02 → 04 → 05 → 06 → 07 → 08**.
+Lab 03 is an optional SentinelLite AI extension.
+
+**V2.0 qualification is pending.** Use the development curriculum for the
+seven-lab path. V1.1 contains Labs 01–03. See the
+[draft release notes](docs/release-notes-v2.0-draft.md) and
+[clean guest checklist](docs/setup/qualification.md).
 
 Use the [instructor guide](docs/education/instructor-guide.md) to plan sessions,
 review evidence and assess student work with the
@@ -56,7 +62,7 @@ It is not:
 - an offensive security toolkit
 - a replacement for professional cybersecurity tools
 
-The current release focuses on:
+The published V1.1 release focuses on:
 
 - setting up UTM on Apple Silicon
 - creating an ARM64 Linux VM
@@ -147,7 +153,8 @@ the [compatibility reference](docs/setup/compatibility.md).
 
 1. Read the [safety rules](docs/safety.md), prepare [UTM on Apple Silicon macOS](docs/setup/macos-utm-setup.md)
    and boot an [ARM64 Linux guest](docs/setup/arm64-linux-vm-setup.md) on Shared/NAT.
-2. In the guest, run the [readiness checker](docs/setup/arm64-linux-vm-setup.md#check-environment-readiness)
+2. In the guest, [prepare the repository](docs/setup/arm64-linux-vm-setup.md#prepare-the-repository)
+   and run the [readiness checker](docs/setup/arm64-linux-vm-setup.md#check-environment-readiness)
    and follow the learner guide to [prepare any missing tools](docs/education/learner-guide.md#prepare-missing-tools).
 3. Complete the [required labs in order](docs/education/learner-guide.md#complete-the-labs-in-order)
    and [record and submit evidence](docs/education/learner-guide.md#submit-your-work).
@@ -296,7 +303,7 @@ It is not intended for:
 
 All activities should remain inside the local authorized lab environment.
 
-For V1 and V1.1, use UTM Shared/NAT networking.
+Use UTM Shared/NAT without port forwarding. Keep privileged exercises in the supplied isolated helper.
 
 ---
 
@@ -312,6 +319,7 @@ arm-secnet/
 │   ├── lecturer-summary.md
 │   ├── v1-test-notes.md
 │   ├── roadmap.md
+│   ├── release-notes-v2.0-draft.md
 │   ├── education/
 │   │   ├── learner-guide.md
 │   │   ├── instructor-guide.md
@@ -338,7 +346,9 @@ arm-secnet/
 │   │           └── 08-static-dashboard-browser-alerts.png
 │   ├── setup/
 │   │   ├── macos-utm-setup.md
-│   │   └── arm64-linux-vm-setup.md
+│   │   ├── arm64-linux-vm-setup.md
+│   │   ├── compatibility.md
+│   │   └── qualification.md
 │   └── labs/
 │       ├── lab-01-linux-baseline.md
 │       ├── lab-02-auth-log-analysis.md
@@ -349,6 +359,8 @@ arm-secnet/
 │       ├── lab-07-defensive-packet-analysis.md
 │       └── lab-08-guided-incident-investigation.md
 ├── scripts/
+│   ├── check-readiness.py
+│   ├── review-auth-logs.py
 │   ├── isolated-network-lab.sh
 │   ├── test-validation.sh
 │   ├── validate-education.py

@@ -6,7 +6,7 @@ Use the [learner guide](../education/learner-guide.md) for the core learning pat
 
 ## Lab Purpose
 
-This lab introduces defensive authentication log analysis on the ARM-SecNet V1 Linux VM. Authentication records help an analyst understand who accessed a system, when access occurred, whether attempts failed, and when administrative privileges were used.
+This lab introduces defensive authentication log analysis on your ARM-SecNet Linux VM. Authentication records help an analyst understand who accessed a system, when access occurred, whether attempts failed, and when administrative privileges were used.
 
 The goal is to review existing evidence and report what it shows. Do not create suspicious activity or change the system to produce events.
 
@@ -82,6 +82,36 @@ including a self-selected end that originally defaulted to the clock.
 
 ```bash
 capture=
+validated=
+window_ready() {
+  [[ -d "$capture" && "$validated" == "validated $start $end" ]]
+}
+
+save_snapshot() {
+  python3 -I - "$capture" "$@" <<'PY'
+import os
+import stat
+import subprocess
+import sys
+
+folder, name, *reader = sys.argv[1:]
+if name not in ("journal.jsonl", "auth.log"):
+    sys.exit("Unexpected snapshot name")
+try:
+    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    info = os.fstat(directory)
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        sys.exit("Expected a private lab directory owned by this user")
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+    os.close(directory)
+    with os.fdopen(fd, "wb") as output:
+        result = subprocess.run(reader, stdout=output)
+except OSError as error:
+    sys.exit(f"Snapshot unavailable: {error}")
+sys.exit(result.returncode)
+PY
+}
+
 if IFS= read -r -p 'Window type (assigned or self-selected): ' window_type &&
    IFS= read -r -p 'Review start in UTC (YYYY-MM-DDTHH:MM:SSZ): ' start &&
    IFS= read -r -p 'Review end in UTC (blank for self-selected clock cutoff only): ' end &&
@@ -92,7 +122,8 @@ if IFS= read -r -p 'Window type (assigned or self-selected): ' window_type &&
     *) printf 'Choose assigned or self-selected.\n' >&2; window_type= ;;
   esac
   if [[ -n "$window_type" ]] &&
-     python3 scripts/review-auth-logs.py window "$start" "$end" &&
+     validated=$(python3 scripts/review-auth-logs.py window "$start" "$end") &&
+     [[ "$validated" == "validated $start $end" ]] &&
      capture=$(mktemp -d "$HOME/.arm-secnet-lab02.XXXXXX"); then
     printf 'Window: %s\nStart: %s (included)\nEnd: %s (excluded)\nCollection started: %s\nPrivate folder: %s\n' \
       "$window_type" "$start" "$end" "$collected_at" "$capture"
@@ -100,8 +131,14 @@ if IFS= read -r -p 'Window type (assigned or self-selected): ' window_type &&
 fi
 ```
 
-Keep the same terminal for Steps 1–2 so the variables remain set. If the block
-does not print a private folder, fix the input or folder error and rerun it before
+Keep the same terminal for Steps 1–2 so the variables remain set.
+Start again at Step 1 with the original bounds for any repeat collection.
+The setup checks the validator's exact reply. The inventory and both readers
+require those same bounds. Leave the shell variables and private folder alone.
+Each reader starts only after exclusive creation of a new private file (0600
+under a normal umask) in your own 0700 directory. An existing name of any
+type stops that read. If the block does not print a private folder,
+fix the input or folder error and rerun it before
 reading logs. Record the guest time zone from Lab 01 or Step 8. Report any clock
 change or uncertainty that affects comparison. If a source read finishes before
 the requested end, record the later period as unreviewed for that source. Use
@@ -112,7 +149,7 @@ file listing private. Record the first and last timestamps for each relevant
 journal boot, along with errors and any rotations you can see.
 
 ```bash
-if [[ -d "$capture" ]]; then
+if window_ready; then
   sudo journalctl --system --list-boots --utc --no-pager
   sudo ls -ld -- /var/log/auth.log*
 else
@@ -183,15 +220,19 @@ as `YYYY-MM-DD HH:MM:SS UTC`, which Ubuntu 22.04's systemd 249 accepts. Keep the
 original `T` and `Z` form in the worksheet and when calling the
 [local helper](../../scripts/review-auth-logs.py). The helper runs only after a
 successful read and applies the exclusive end to the journal's recorded UTC
-receipt time, since `journalctl --until` includes the endpoint.
+receipt time, since `journalctl --until` includes the endpoint. The private
+snapshot contains system messages beyond authentication within the query.
+Use only an authorized window and check free space before collecting it.
 
 ```bash
-if [[ ! -d "$capture" ]]; then
+if ! window_ready; then
   printf 'Journal read skipped. Complete the window setup first.\n'
-elif sudo journalctl --system --no-pager \
+elif save_snapshot journal.jsonl sudo journalctl --system --no-pager \
      --since="${start:0:10} ${start:11:8} UTC" --until="${end:0:10} ${end:11:8} UTC" \
-     --output=json --output-fields=SYSLOG_IDENTIFIER,_COMM,_PID,SYSLOG_PID,MESSAGE > "$capture/journal.jsonl"; then
+     --output=json --output-fields=SYSLOG_IDENTIFIER,_COMM,_PID,SYSLOG_PID,MESSAGE; then
+  printf 'Journal read exit: 0\n'
   python3 scripts/review-auth-logs.py journal "$start" "$end" "$capture/journal.jsonl"
+  printf 'Journal classifier exit: %s\n' "$?"
 else
   printf 'Journal evidence unavailable (read exit %s). Record the diagnostic.\n' "$?"
 fi
@@ -199,28 +240,44 @@ fi
 
 ### Read the active authentication log when present
 
-Use this as a second source or when the system journal is unavailable. The helper
+Use this as a second source or when the system journal is unavailable.
+The active-file read copies the whole file, including records outside your
+window. Check available space and authorization first. Proceed only if the
+Step 1 inventory shows an ordinary active file. Skip a missing file and
+refer any unexpected file type to the instructor. The helper
 finds the first and last parseable timestamps in the captured active file and
-then applies the same UTC window. It accepts ISO 8601 timestamps with an explicit
-offset. It reports skipped records, including legacy timestamps that omit the
-year or zone. Use the journal for those times when available. Do not infer a date
+then applies the same UTC window. The reader expects a date, `T`, hours,
+minutes and seconds, an optional
+fraction of one to six digits, and `Z` or a signed `HH:MM` offset, as in
+`2026-12-23T10:05:01.5+01:00`. It flags unsupported precision, invalid
+offsets, hours outside 00–23 (including `24:00:00`) and legacy lines that
+omit the year or zone. Use the journal for those times when available.
+Do not infer a date
 or zone for a legacy line from this file alone.
 
 ```bash
-if [[ ! -d "$capture" ]]; then
+if ! window_ready; then
   printf 'Active auth.log read skipped. Complete the window setup first.\n'
-elif sudo cat -- /var/log/auth.log > "$capture/auth.log"; then
+elif save_snapshot auth.log sudo cat -- /var/log/auth.log; then
+  printf 'Active auth.log read exit: 0\n'
   python3 scripts/review-auth-logs.py auth-log "$start" "$end" "$capture/auth.log"
+  printf 'Active auth.log classifier exit: %s\n' "$?"
 else
   printf 'Active auth.log evidence unavailable (read exit %s). Record the diagnostic.\n' "$?"
 fi
 ```
 
 Keep raw snapshots in the private folder and out of submissions and Git.
+Classifier exit 0 means the helper finished. Check its unusable counts and
+observed extent before judging coverage.
 A warning during a read can indicate partial access or missing data even if
 records were returned. Record it and describe what remains unknown. If either
 the read or classifier fails, record the diagnostic and exclude that result from
-reviewed evidence. Follow the course's retention rules for the private copies.
+reviewed evidence. A failed or interrupted read may leave a partial file.
+Mark it unusable and start again in a fresh folder. Follow the course's
+retention rules for the private copies.
+Once retention ends, verify the recorded path and remove only the two lab
+snapshots that exist and their empty folder. Leave source logs intact.
 
 ### Record coverage before counting events
 
@@ -230,7 +287,7 @@ reviewed evidence. Follow the course's retention rules for the private copies.
 | Available coverage | Journal boot extents and active-file observed extent. Flag requested times outside those extents, missing boots or rotations, unknown continuity and access restrictions. |
 | Actual evidence reviewed | Source and command, successful read and classifier result, the number and earliest/latest timestamps of usable records inside the window, and any excerpt IDs. |
 | Missing or inaccessible evidence | Read failures, missing files/boots, unreviewed rotations, skipped formats, warnings and time outside retained bounds. If the window has no usable records, activity remains unknown. |
-| No matching events | A successful review with usable records but no matching event of that category. Report this only for the sources, time bounds and event patterns you actually reviewed. |
+| No matching events | Limit this finding to usable, identified records and the patterns reviewed. Unreadable records, unknown sources and missing scoped messages leave activity unknown in those gaps. |
 
 The first and last matched authentication events describe those events only.
 Use the coverage checks above to explain what was available between the requested
@@ -244,6 +301,15 @@ helper selects common messages from local `login`, OpenSSH (`sshd`,
 `sshd-session`, `sshd-auth`) and `sudo`. A line marked `review` comes from one
 of those processes and needs a manual interpretation. Other services, login
 managers and alternate messages can use different identifiers or patterns.
+
+For journal records, the helper uses `SYSLOG_IDENTIFIER` or, when absent,
+`_COMM`. All supplied identifiers must be simple text names and agree exactly,
+including repeated values. A missing identity, a conflict or an unusable value
+adds to the unknown-source count. A known unrelated process is outside scope.
+Blank, missing or non-text messages from scoped processes count as missing text.
+`Window records` includes these gaps. `Usable window records` excludes them
+and includes records identified as outside scope. Use the latter count and
+extent in the worksheet. Check the gaps even when matches are shown.
 
 | Result | What the evidence supports |
 | --- | --- |
@@ -272,10 +338,12 @@ each source.
 
 ## Step 5: Review Sudo Usage
 
-Review `sudo-command` as an invocation logged as allowed by sudo policy. Check
-the invoking user, target user and command context when available. The entry alone does not
-establish that the command completed successfully. `sudo-denied` records a sudo
-access failure or refusal. Some logs separately record `sudo-auth-failure`,
+Review `sudo-command` as a record with a command field. Check the invoking user,
+target user and command context. The pattern alone cannot prove authorization
+or successful execution. `sudo-denied` requires a recognized refusal or failure
+in the result after the invoking user. Wording inside a directory or command
+argument does not establish denial. Check incomplete or unfamiliar records
+manually and leave uncertain outcomes unknown. Some logs separately record `sudo-auth-failure`,
 `sudo-auth-success` and the opening or closing of a privileged command session.
 Keep these separate from interactive login outcomes.
 
@@ -300,11 +368,14 @@ id
 groups
 ```
 
-To review a specific username found in the logs, replace `USERNAME` with that exact local account name:
+Treat log text as data. To check a name, type only the account name at the
+prompt. Never paste a log line into a shell command.
 
 ```bash
-id USERNAME
-groups USERNAME
+if IFS= read -r -p 'Account name: ' account && [[ -n "$account" ]]; then
+  id -- "$account"
+  groups -- "$account"
+fi
 ```
 
 Expected observations:
@@ -438,7 +509,7 @@ document the attempt, result, available fallback and limits as described in the
 
 ## Next Step
 
-Save the completed report with the Lab 01 baseline and other ARM-SecNet notes. The two reports together provide the V1 starting point for future defensive investigations.
+Save the completed report with the Lab 01 baseline and other ARM-SecNet notes. The two reports together provide a dated reference for the Lab 08 investigation.
 
 Review any unexplained event using trusted operating system documentation and the evidence already collected. Do not change the VM until the relevant timestamps, usernames, commands, and log entries have been recorded.
 

@@ -1,8 +1,9 @@
 # ARM-SecNet V2.0 Roadmap
 
-ARM-P01 and ARM-P02 have merged. ARM-P03 covers readiness automation,
-curriculum validation and the [compatibility reference](setup/compatibility.md).
-ARM-P04 covers clean-VM qualification and release readiness. **ARM-C0 is paused**
+ARM-P01 through ARM-P03 have merged. ARM-P04 is in progress.
+The [draft release notes](release-notes-v2.0-draft.md) list the remaining
+acceptance gates. Both [clean UTM runs](setup/qualification.md) are pending.
+See the [compatibility reference](setup/compatibility.md) for prior evidence. **ARM-C0 is paused**
 until the project owner explicitly resumes the Azure/Terraform extension.
 Existing approval gates continue to apply.
 

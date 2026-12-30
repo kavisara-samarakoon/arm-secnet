@@ -6,7 +6,7 @@ Start with the [learner guide](../education/learner-guide.md) for VM readiness a
 
 ## Lab Purpose
 
-This lab builds a basic security baseline for the ARM-SecNet V1 Linux VM. A baseline records the system's normal identity, users, processes, services, network settings, listening ports, and installed software.
+This lab builds a basic security baseline for your ARM-SecNet Linux VM. A baseline records the system's normal identity, users, processes, services, network settings, listening ports, and installed software.
 
 The baseline provides a reference for later defensive investigations. Complete the observations before making unnecessary system changes.
 
@@ -68,6 +68,7 @@ Run:
 hostname
 hostnamectl
 date
+date -u '+%Y-%m-%dT%H:%M:%SZ'
 uptime
 ```
 
@@ -78,7 +79,7 @@ Expected observations:
 - `date` shows the VM's current date, time, and time zone.
 - `uptime` shows how long the VM has been running and its recent load averages.
 
-Record the hostname and collection time. Note an incorrect clock, unfamiliar hostname, or unexpectedly long uptime.
+Record the hostname privately and use the UTC timestamp from `date -u` as your Lab 02 baseline time. Note an incorrect clock, unfamiliar hostname, or unexpectedly long uptime.
 
 Review basic storage and memory information:
 
@@ -106,7 +107,7 @@ Expected observation:
 
 - The architecture should normally be reported as `aarch64` or `arm64`.
 
-If the result is `x86_64` or `amd64`, stop and review the VM setup. ARM-SecNet V1 requires an ARM64 Linux guest.
+If the result is `x86_64` or `amd64`, stop and review the VM setup. The required path uses an ARM64 Linux guest.
 
 ## Step 3: Review Kernel and OS Details
 
@@ -164,14 +165,14 @@ Record the human accounts you recognize and any account that needs further expla
 Run:
 
 ```bash
-ps aux
+ps -eo user,pid,ppid,stat,comm
 ```
 
 Expected observations:
 
 - The output lists processes owned by both system and user accounts.
 - Core operating system processes will normally be present.
-- The command itself and the current shell may appear in the results.
+- `comm` shows the command name and avoids printing potentially sensitive arguments. Process names can be truncated.
 - Process names and counts will vary with the distribution and current workload.
 
 Record processes that are important to the VM's role and investigate unfamiliar names through trusted documentation before deciding they are suspicious.
@@ -181,7 +182,7 @@ Record processes that are important to the VM's role and investigate unfamiliar 
 Run:
 
 ```bash
-systemctl --type=service --state=running
+systemctl --type=service --state=running --no-pager
 ```
 
 Expected observations:
@@ -353,6 +354,6 @@ fallback using the [assessment rubric](../education/templates/assessment-rubric.
 
 ## Next Step
 
-Save the completed findings report as the known baseline for this VM. Keep the evidence with the lab notes so it can be compared with future observations.
+Save the report as a dated reference. Flag unresolved observations before treating the VM as known good. Keep the evidence with the lab notes so it can be compared with future observations.
 
 Continue with [Lab 02 — Authentication Log Analysis](lab-02-auth-log-analysis.md).

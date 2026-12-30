@@ -26,6 +26,19 @@ case was simulated in fixtures. These records cover targeted readiness checks.
 
 ## Setup Targets and Qualification
 
+| Qualification target | Current evidence and outstanding gate |
+| --- | --- |
+| Standard Ubuntu Server 22.04.5 ARM64 under UTM | Pending clean installation, stock Python 3.10, regular-user readiness and all seven required labs. |
+| Debian stable ARM64 under UTM | Pending clean installation, exact release and Python, systemd and log-source review, tool paths and all seven required labs. |
+| Local Python compatibility | Host execution and synthetic records can test the interpreter and parser. Stock guest versions, access and kernel behavior require separate evidence. |
+
+Use the [clean guest checklist](qualification.md) for each run. A journal-only
+guest can support Lab 02 when the system journal has usable records. An
+active file can contain yearless timestamps. Record the actual source and
+coverage on each image. The isolated helper checks a fixed tool path that
+includes `/usr/sbin`, where [Debian packages nft](https://packages.debian.org/trixie/arm64/nftables/filelist).
+The learner shell must still find the ordinary investigation commands.
+
 The setup guides document standard Ubuntu Server ARM64 under UTM as the
 recommended target and Debian ARM64 as an alternative. Clean-VM qualification
 of the full required sequence on those environments belongs to

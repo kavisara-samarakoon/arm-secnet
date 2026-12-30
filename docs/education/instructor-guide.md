@@ -18,7 +18,7 @@ for the published lab scope.
    own guest. Confirm authorization, Shared/NAT without forwarding, the regular
    account, guest clock and recovery point. Review the [safety rules](../safety.md)
    before evidence collection.
-3. Check the journal, active authentication log, Python 3.10+ and repository copy
+3. Check the journal, any active authentication log, Python 3.10+ and repository copy
    on the teaching image. Provide both UTC bounds for an assigned window or have
    learners select a window using the Lab 02 directions. A quiet VM is a valid
    investigation subject.
@@ -29,8 +29,10 @@ for the published lab scope.
    with active firewall policies, or provide a fresh disposable image.
    At the VM console, verify that Labs 06 and 07 can create
    their namespaces with the documented sudo path and that the firewall and
-   capture runs complete. Verify no exercise listener or rules remain and no
-   guest-wide interfaces, routes or policies change. Keep the guest on
+   capture runs complete. Check guest policy and network state before and
+   after every attempt, including failures. Verify private namespace,
+   process and scratch-directory cleanup. Follow the qualification checklist
+   for authorized interruption testing and record untested paths. Keep the guest on
    Shared/NAT without port forwarding.
 5. Review the [compatibility reference](../setup/compatibility.md) before
    relying on an environment for assessment. For the optional lab, use
@@ -38,6 +40,12 @@ for the published lab scope.
    path in [Lab 03](../labs/lab-03-sentinellite-dashboard.md). Plan for CLI review and
    HTML export on headless guests. A browser review can use the documented local
    workflow and should identify the viewing host.
+
+For a new teaching image, use the [qualification checklist](../setup/qualification.md)
+to rehearse the full sequence. Confirm two local terminals for Lab 05 before
+class. Record any command substitutions separately. Provide a system with
+the missing capability when live work is blocked. Keep engineering results,
+independent student work and instructor review separately attributed.
 
 ## Suggested Sessions
 

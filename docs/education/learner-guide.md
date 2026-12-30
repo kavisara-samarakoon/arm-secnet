@@ -37,6 +37,10 @@ the image they approve. Package installation happens outside the exercise
 namespace. Installing a missing package can run maintainer scripts and change
 services or dependencies in the ordinary guest.
 
+If `python3` is missing, start with the package check below and prepare
+`python3` first. If the distribution supplies an older interpreter than 3.10,
+use a suitable teaching image. Leave the system interpreter in place.
+
 Use the checker to identify missing commands. Check their packages with the
 read-only command below. In the output,
 `ii` indicates an installed package. An unknown package or one with only
@@ -47,16 +51,41 @@ is installed and its tool is unavailable, ask the instructor to check the
 image or command path.
 
 ```bash
-dpkg -l bash coreutils hostname procps iproute2 python3 curl util-linux sudo nftables tcpdump
+dpkg -l bash coreutils hostname procps iproute2 python3 curl util-linux sudo nftables tcpdump libc-bin grep sed dpkg systemd
 ```
+
+| Missing command | Package to check |
+| --- | --- |
+| `getent` | `libc-bin` |
+| `ps`, `free`, `w`, `uptime` | `procps` |
+| `ip`, `ss` | `iproute2` |
+| `unshare`, `lsns` | `util-linux` |
+| `nft` | `nftables` |
+| `timeout`, `mktemp`, `readlink`, `who`, `groups`, `env`, `sha256sum` and basic file utilities | `coreutils` |
+| `hostnamectl`, `systemctl`, `journalctl` | `systemd` |
+| `dpkg-query` | `dpkg` |
+
+Use the [readiness guidance](../setup/arm64-linux-vm-setup.md#check-environment-readiness)
+to distinguish required commands from fallback and instructor checks. Ask the
+instructor to resolve teardown warnings before Labs 06–07. Git is needed for
+checkout-based qualification and the optional tagged-source route.
+
+For other commands, check the same-named package in the list. For an
+unexpectedly missing base utility, ask the instructor to check the image.
+The helper uses `/usr/sbin:/usr/bin:/sbin:/bin`. A tool such as `nft` can be
+available there even if the regular shell cannot find it. To check that
+path without changing your login settings, run
+`(export PATH=/usr/sbin:/usr/bin:/sbin:/bin && command -v nft)`.
 
 If tools and their packages are missing, refresh the package lists with
 `sudo apt-get update` on the fresh guest. Use
 `sudo apt-get --no-upgrade install tcpdump` only if `tcpdump` is missing.
 Substitute only the package names confirmed missing on your guest. Review the
 transaction summary and decline it if it proposes any upgrades or removals.
-Skip installation when all tools are available. Leave existing firewall
-packages in place and leave any firewall service activation to the instructor.
+Skip installation when all tools are available. Leave firewall settings
+intact. If package preparation would require
+changing policy, stop and ask the instructor. Rerun readiness as the
+regular lab user and compare the two results before Lab 01.
 
 Ask the instructor to resolve a missing or denied administrative path or log
 source. After initial downloads and tool preparation, the core runs locally
@@ -98,6 +127,7 @@ Times are planning estimates after VM setup.
 
 | Symptom | What to check |
 | --- | --- |
+| Readiness rejects a root session | Sign in with the regular lab account and run the checker without `sudo`. |
 | Checker reports a macOS host | Open the VM console and run the checker from the repository copy inside the guest. |
 | Guest reports `x86_64` or `amd64`, or a container marker | Use an authorized ARM64 Linux VM with ARM64 media in UTM Virtualize mode. |
 | Python or a core tool is missing | Follow the missing-tool procedure on a fresh disposable guest or use the instructor's prepared image. |

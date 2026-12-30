@@ -88,7 +88,7 @@ Shared/NAT networking:
 - avoids exposing the VM directly to the local network
 - reduces troubleshooting issues
 - works well for a single-VM defensive lab
-- supports the V1 labs without extra network complexity
+- supports setup for the required curriculum without additional adapters
 
 ## Why Not Bridged Networking Yet?
 
