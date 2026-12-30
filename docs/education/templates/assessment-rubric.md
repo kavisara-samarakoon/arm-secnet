@@ -21,6 +21,13 @@ For Labs 06 and 07, an illustrated or instructor-provided trace supports
 interpretation feedback. Keep the learner's live firewall or capture execution,
 boundary and teardown pending until verified in an approved guest.
 
+Record the decision alongside the numeric result.
+
+- Score ___/10, authorized scope ___/2, any zero scores ___
+- Open checklist items, evidence IDs and required corrections ___
+- Live execution, isolation and teardown for Lab 06 or 07, if applicable ___
+- Decision (complete, pending evidence or needs correction) and review date ___
+
 Award 2/2 for Practical work when the practical gates are met, including properly
 documented fallbacks or missing evidence. Award at most 1/2 when a practical
 gate remains open. A score of 8/10 never closes an open checklist gate. Apply

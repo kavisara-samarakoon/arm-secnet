@@ -36,7 +36,7 @@ ARM-SecNet must not be used for:
 
 All activities should stay inside the local lab environment.
 
-For Version 1, the recommended setup is:
+Use this setup for the core curriculum.
 
 ```text
 MacBook Apple Silicon Host
@@ -46,7 +46,7 @@ UTM Shared/NAT Network
 ARM64 Linux Security VM
 ```
 
-For V1, UTM Shared/NAT networking is recommended because it keeps the lab simple and reduces unnecessary exposure to the wider network.
+Keep port forwarding disabled. Shared/NAT still permits outbound traffic. Restrict exercise traffic to the documented loopback endpoints.
 
 ## Firewall and Packet Exercises
 

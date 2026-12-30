@@ -12,7 +12,11 @@ Copy once per lab. Keep the working copy private and submit a reviewed copy.
 
 ## Observation Log
 
-Use a unique ID such as E01 per entry. Record empty output and errors as outcomes.
+Use a unique ID per entry. Prefix IDs with the lab and run when combining
+worksheets, for example `L06-R1-E01`. Record empty output, errors and exit
+codes. Capture `$?` immediately after the command of interest in Bash.
+For Labs 05–07, include before and after checks, helper status if applicable
+and cleanup evidence. Separate failed attempts from retries.
 
 | ID | Time and zone | Step, command and source | Relevant output or artifact | Observation and limitation |
 | --- | --- | --- | --- | --- |
