@@ -13,7 +13,12 @@
 Required after [Lab 04](lab-04-linux-process-service-investigation.md). Allow
 35–45 minutes. Use the same authorized ARM64 Linux VM, a regular lab account,
 Bash, Python 3, `ip` and `ss` from iproute2, GNU `timeout`, and `curl`.
-Open two terminals in the same guest and keep the dated
+Open two Bash terminals as the same user in the guest. On a text console,
+send Ctrl+Alt+F2 and Ctrl+Alt+F3 if the guest provides virtual consoles.
+Sign in separately and verify you can switch back before the timed step.
+For a serial-only console, use two panes in an available terminal multiplexer
+or ask the instructor for a second local console. Leave SSH settings alone.
+Keep the dated
 [Lab 01 network notes](lab-01-linux-baseline.md).
 
 ## Authorized Scope
@@ -71,12 +76,17 @@ server runs for up to three minutes.
 
 ### 3. Correlate sockets and application results
 
-In terminal B look for `127.0.0.1:18080` and the Python PID in the listener
-row. Replace `123` in the second block with the `pid=` value from that row.
+In terminal B require one `LISTEN` row. After the two queue counts the local
+endpoint must be exactly `127.0.0.1:18080`. Ignore matches in the peer field.
+Require a single owner, for example `users:(("python3",pid=123,fd=3))`.
+Use the complete numeric `pid=` field outside the quoted name to replace
+`123` below. Skip the requests if the structure is unclear, the name contains
+misleading field text or several owners appear.
 In the `ps` output, verify that the user is your lab account and that the
 command's `--directory` matches the unique path printed in terminal A.
-If the lookup fails, ownership is hidden, or the path differs, stop here
-and record the gap.
+Use `-ww` so a narrow console does not hide the directory. Compare the UID
+with `id -u`. If the lookup fails, ownership is hidden, there is more than
+one listener, or the path differs, skip the requests and go to cleanup.
 
 ```bash
 date -u '+%Y-%m-%dT%H:%M:%SZ'
@@ -84,12 +94,13 @@ ss -H -ltnp 'sport = :18080'
 ```
 
 ```bash
-ps -p 123 -o user,args
+id -u
+ps -ww -p 123 -o pid,uid,user,args
 ```
 
 With the server still running, use the commands below. The Python block holds
 a TCP connection open while `ss` runs. It closes the socket when the block ends.
-Expect an `ESTAB` view for the connection, with that port on one side and an
+Look for an established connection, with that port on one side and an
 ephemeral client port on the other. The guest can show both directions because
 both endpoints are local.
 
@@ -121,6 +132,10 @@ and the listener check to investigate.
 Press **Ctrl+C** in terminal A if it is still running. The timeout also stops
 the server if you forget. In terminal B rerun the filtered listener check and
 record the outcome. The temporary directory from terminal A should be gone.
+Use `ls -ld -- /tmp/arm-secnet-lab05.REPLACE_ME` with the exact printed path.
+Record a missing-path diagnostic separately from permission or other errors.
+An expired timeout typically returns 124. Keep any failed or expired attempt
+separate from a retry.
 
 ```bash
 date -u '+%Y-%m-%dT%H:%M:%SZ'

@@ -38,7 +38,10 @@ Use one of these images:
 
 Download the current stable or long-term support release from the distribution's official website. Select an image labelled **ARM64** or **AArch64**. Do not download an `amd64`, `x86_64`, or Intel image.
 
-Keep the downloaded `.iso` file until the installation is complete.
+Verify the ISO against the distribution's authenticated checksum list before
+booting. For a release qualification run, use the [specified images and
+installation profiles](qualification.md#prepare-one-clean-guest). Keep the
+installer until installation is complete.
 
 ## Recommended VM Resources
 
@@ -81,7 +84,9 @@ Keep port forwarding disabled.
 
 Start the VM and follow the Ubuntu Server or Debian installer.
 
-1. Choose the normal installation option.
+1. Choose the standard Ubuntu Server installation or the Debian installer.
+   On Ubuntu, skip the minimized profile. For Debian headless labs, select
+   standard system utilities and deselect the desktop. Neither needs SSH.
 2. Select the preferred language, keyboard layout, and time zone.
 3. Keep automatic network configuration enabled. UTM Shared/NAT should provide an address using DHCP.
 4. Set the hostname to a clear name such as `arm-secnet-vm`.
@@ -103,7 +108,7 @@ Start the VM and follow the Ubuntu Server or Debian installer.
    `date -u`. When `ip` is available, check `ip addr` and `ip route` locally
    for a guest address and default route. Check UTM for Shared/NAT with port
    forwarding disabled. Keep addresses and routing details private.
-3. Put a complete trusted copy of ARM-SecNet inside the guest. Use Python
+3. [Prepare a trusted repository copy](#prepare-the-repository) inside the guest. Use Python
    3.10 or newer for the core labs. If `python3` is missing or too old,
    follow the learner guide's [missing-tool procedure](../education/learner-guide.md#prepare-missing-tools)
    or use an instructor-approved image with the required Python.
@@ -111,12 +116,41 @@ Start the VM and follow the Ubuntu Server or Debian installer.
    is needed, ask the VM owner or instructor to provision it and the authorized
    `sudo` path described in the labs.
 
+## Prepare the Repository
+
+For a fresh guest without Git, follow the [package preparation rules](../education/learner-guide.md#prepare-missing-tools)
+for `git` and `ca-certificates` if needed for HTTPS cloning. Check them
+with `dpkg -l git ca-certificates`. A course copy can skip this download.
+
+Use the complete copy supplied by your instructor, or use the commands below
+in the guest if Git and trusted HTTPS access are available. For self-study
+this fetches the current development branch. For assessment, compare the
+commit and tree with the instructor's approved revision. If they differ or
+the status shows local files or changes, stop and resolve the discrepancy
+before running scripts. Use a fresh directory for each copy.
+
+```bash
+cd "$HOME" &&
+git clone --single-branch --branch main https://github.com/kavisara-samarakoon/arm-secnet.git arm-secnet &&
+cd arm-secnet &&
+git rev-parse HEAD 'HEAD^{tree}' &&
+git status --short --untracked-files=all
+```
+
+Git is optional for a trusted course copy. Record its supplied revision
+and how the instructor verified it. With an archive, the instructor should
+provide the approved digest separately. Check it with `sha256sum` before
+extracting. Use a private guest directory. Do not run the privileged helper
+from a writable host share. In a new terminal, return to the folder containing
+`README.md`, `docs` and `scripts` before running repository commands.
+
 ## Check Environment Readiness
 
 Run from the repository root inside the booted guest as the regular lab user.
 
 ```bash
 python3 -B scripts/check-readiness.py
+printf 'Readiness exit: %s\n' "$?"
 ```
 
 An optional host run of the same command identifies an Apple Silicon macOS
@@ -126,7 +160,7 @@ include Lab 03 Python, virtual environment and tagged-source Git checks.
 
 | Result | Meaning |
 | --- | --- |
-| `PASS` | The specific prerequisite was observed. A command check establishes its availability on the current `PATH`. |
+| `PASS` | The specific prerequisite was observed. Tool checks use the regular user’s `PATH` or the fixed system path used by the network helper, as labelled. |
 | `WARN` | A fallback, an environment difference or an optional prerequisite needs attention. |
 | `FAIL` | A required prerequisite is missing or cannot be verified, or the execution environment is unsupported. |
 | `UNVERIFIED` | Verify the capability manually in the documented setup or lab procedure. |
@@ -134,9 +168,10 @@ include Lab 03 Python, virtual environment and tagged-source Git checks.
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Host detected or guest checks found no blocking issue. Review warnings and pending manual checks, including any unverified distribution or systemd metadata. |
-| `1` | A required guest prerequisite is missing, a required helper is unreadable or cannot be verified as a regular file, or no supported log source can be observed. |
+| `1` | The guest check ran as root, a required guest prerequisite is missing, a required helper is unreadable or cannot be verified as a regular file, or no supported log source can be observed. |
 | `2` | Unsupported OS or architecture, detected container, unverified container markers, or invalid arguments. |
 
+Record the printed status. For a root run, sign in as the regular lab user.
 For missing tools, use the learner guide's
 [missing-tool procedure](../education/learner-guide.md#prepare-missing-tools)
 and rerun the checker. Use an instructor-prepared image when an existing
@@ -145,6 +180,22 @@ downloads and any package preparation. The checker runs offline, starts no
 subprocesses and uses no elevated privileges. It reports fixed tool and
 environment categories without hostnames, account names, addresses, routes or
 log contents.
+
+Discovery checks for a regular executable target, including through a symlink.
+It cannot establish runtime behavior, which path sudo selects or what sudo
+permits. A missing or unsuitable core tool on the indicated path blocks
+readiness. A missing support tool can leave the relevant procedure pending
+even with exit 0.
+
+- In Lab 01, use `hostname` and `uname` if `hostnamectl` is unavailable.
+  The resolver and package alternatives allow you to proceed without
+  `resolvectl` or `apt`. In Lab 02, `last` and `lastlog2` are supplementary.
+  At least one supported log source must be observable.
+- Before Labs 06–07 the instructor needs `lsns`, `env` and `ls` for teardown.
+  Resolve any system-path warning and confirm actual authorized access.
+- Check `sha256sum` before verifying a course archive. Clean guest qualification
+  also needs it for policy comparisons, plus Git and `dpkg-query` for provenance
+  and inventory. These checks are separate from ordinary lab execution.
 
 Before starting the relevant labs, verify the Lab 02 log source, permissions
 and window coverage, and the Lab 04 systemd and journal observations or fallback.

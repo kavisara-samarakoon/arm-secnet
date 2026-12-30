@@ -46,9 +46,15 @@ what is available to capture. The procedure requests no raw-payload display.
 ### 2. Generate and read the controlled traffic
 
 From the repository root in the guest, record any pre-existing listeners on
-the two ports before starting the exercise.
+the two ports before starting the exercise. Record the ordinary namespace,
+interfaces and routes for comparison after the run.
 
 ```bash
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+readlink /proc/self/ns/net
+ip -br link show
+ip -4 route show
+ip -6 route show
 ss -H -ltn '( sport = :18080 or sport = :18081 )'
 ```
 
@@ -57,7 +63,13 @@ that the server owns the expected listener, that port `18081` has no listener,
 and that tcpdump reports readiness before making the two requests.
 
 ```bash
-sudo -v && sudo bash -p scripts/isolated-network-lab.sh capture
+if sudo -v; then
+  helper_status=0
+  sudo bash -p scripts/isolated-network-lab.sh capture || helper_status=$?
+  printf 'Helper exit: %s\n' "$helper_status"
+else
+  printf 'Authorization check failed (exit %s). Helper skipped.\n' "$?"
+fi
 ```
 
 The request to `18080` should return HTTP 200 and the synthetic body. The
@@ -85,19 +97,30 @@ closed-port interpretation.
 Save the relevant text before closing the terminal. Confirm four packets were
 captured, both endpoints of every printed row are loopback, each row contains a
 lab port and a SYN or RST flag, and the helper confirms teardown. Record the
-exit status immediately after the helper, before running another command.
+printed command status or skipped result. A sudo refusal leaves execution
+pending. The helper checks the decoder exit and requires four nonblank,
+newline-terminated rows. Pair the addresses, ports and flags yourself to
+confirm the two expected flows. Leave missing or ambiguous pairs unresolved.
+Compare the following with your pre-run snapshot even on failure.
 
 ```bash
-printf 'Helper exit: %s\n' "$?"
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+readlink /proc/self/ns/net
+ip -br link show
+ip -4 route show
+ip -6 route show
 ss -H -ltn '( sport = :18080 or sport = :18081 )'
 ```
 
 The final `ss` runs back in the guest namespace. It should show only the
 pre-existing guest listeners recorded before Step 2, if any. Leave existing
-listeners intact. This comparison checks ordinary guest state. After a timeout
-or interruption, have the instructor check the reported private namespace and
+listeners intact. This comparison checks ordinary guest state. After a timeout,
+interruption or uncertain cleanup, have the instructor check the reported private namespace and
 temporary directory using the
 [interrupted-run procedure](lab-06-linux-firewall-fundamentals.md#instructor-check-after-an-interrupted-run).
+For [guest qualification](../setup/qualification.md#verify-each-privileged-exercise),
+repeat the instructor policy comparison and private teardown checks for
+each successful or failed capture attempt.
 
 ## Evidence and Completion
 

@@ -52,7 +52,13 @@ Read the [helper](../../scripts/isolated-network-lab.sh) before granting it
 privileges. Run the block below and record whether both commands succeed.
 
 ```bash
-sudo -v && sudo bash -p scripts/isolated-network-lab.sh firewall
+if sudo -v; then
+  helper_status=0
+  sudo bash -p scripts/isolated-network-lab.sh firewall || helper_status=$?
+  printf 'Helper exit: %s\n' "$helper_status"
+else
+  printf 'Authorization check failed (exit %s). Helper skipped.\n' "$?"
+fi
 ```
 
 `sudo -v` checks your approved administrative access. Bash privileged mode
@@ -79,12 +85,13 @@ default drop policy and no netfilter service is enabled by the procedure.
 
 ### 3. Verify the guest boundary and cleanup
 
-Record the helper's exit status immediately. Then repeat Step 1 from the same
+Record the printed helper command status or skipped result even on failure.
+If sudo itself refuses the command, record the refusal and leave execution pending.
+Use the printed status because later commands overwrite `$?`. Repeat Step 1 from the same
 guest shell and compare namespace identity, interfaces, routes and the
 filtered listener with your before snapshot.
 
 ```bash
-printf 'Helper exit: %s\n' "$?"
 date -u '+%Y-%m-%dT%H:%M:%SZ'
 readlink /proc/self/ns/net
 ip -br link show
@@ -105,7 +112,10 @@ namespace and its remaining rules expire with their last reference. The helper
 removes its private temporary directory on normal exit and handled failures.
 The guest commands above check ordinary network state. They cannot see a
 listener still running inside the exercise namespace. For an interrupted or
-timed-out run, use the instructor procedure below to check private teardown.
+timed-out run, or a failure without confirmed cleanup, use the instructor procedure below to check private teardown.
+For [guest qualification](../setup/qualification.md#verify-each-privileged-exercise),
+the instructor must also compare guest policy before and after every attempt,
+including failures, and verify private teardown even after success.
 
 ### Instructor check after an interrupted run
 

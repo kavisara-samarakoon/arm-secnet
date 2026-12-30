@@ -5,11 +5,16 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
 import re
+import sys
 from pathlib import Path
 
 UTC = timezone.utc
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 AUTH_LOG_LINE = re.compile(r"^(\S+)\s+\S+\s+([\w-]+)(?:\[(\d+)\])?:\s*(.*)$")
+FILE_TIME = re.compile(
+    r"(\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d)(?:\.(\d{1,6}))?"
+    r"(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII
+)
 PAM_SESSION = re.compile(
     r"^pam_\w+\((login|sshd|sudo|sudo-i):session\): session (opened|closed)\b"
 )
@@ -18,6 +23,13 @@ PAM_AUTH = re.compile(
 )
 SSH_PROGRAMS = {"sshd", "sshd-session", "sshd-auth"}
 PROGRAMS = SSH_PROGRAMS | {"login", "sudo", "sudo-i"}
+SUDO_DENIAL = re.compile(
+    r"(?:[1-9][0-9]* )?incorrect password attempts?|(?:user )?not in sudoers|"
+    r"(?:user )?not authorized on host|command not allowed|(?:a )?password is required|"
+    r"authentication failure|not allowed to set the following environment variables(?:: .+)?",
+    re.IGNORECASE,
+)
+SUDO_FIELDS = {"TTY", "CHROOT", "PWD", "USER", "GROUP", "TSID", "ENV"}
 
 
 def utc_argument(value):
@@ -30,13 +42,38 @@ def utc_argument(value):
     raise argparse.ArgumentTypeError("use a UTC timestamp like 2026-12-23T09:00:00Z")
 
 
+def journal_fields(pairs):
+    # Keep duplicate JSON keys visible instead of silently keeping the last.
+    fields = {}
+    for key, value in pairs:
+        fields.setdefault(key, []).append(value)
+    return {key: values[0] if len(values) == 1 else values for key, values in fields.items()}
+
+
+def journal_program(row):
+    names = set()
+    for key in ("SYSLOG_IDENTIFIER", "_COMM"):
+        if key not in row:
+            continue
+        values = row[key] if isinstance(row[key], list) else [row[key]]
+        if not values:
+            return None
+        for name in values:
+            if not isinstance(name, str) or not re.fullmatch(r"[\w.@:+-]+", name, re.ASCII):
+                return None
+            names.add(name)
+    return names.pop() if len(names) == 1 else None
+
+
 def journal_record(line):
-    row = json.loads(line)
+    row = json.loads(line, object_pairs_hook=journal_fields)
     if not isinstance(row, dict):
         raise ValueError("expected a journal JSON object")
-    stamp = EPOCH + timedelta(microseconds=int(row["__REALTIME_TIMESTAMP"]))
-    program = row.get("SYSLOG_IDENTIFIER") or row.get("_COMM")
-    return stamp, program, row.get("_PID") or row.get("SYSLOG_PID"), row.get("MESSAGE")
+    micros = row["__REALTIME_TIMESTAMP"]
+    if not isinstance(micros, str) or not re.fullmatch(r"[0-9]{1,20}", micros):
+        raise ValueError("invalid journal receipt time")
+    stamp = EPOCH + timedelta(microseconds=int(micros))
+    return stamp, journal_program(row), row.get("_PID") or row.get("SYSLOG_PID"), row.get("MESSAGE")
 
 
 def file_record(line):
@@ -44,22 +81,45 @@ def file_record(line):
     if not match:
         raise ValueError("unrecognized auth.log line")
     timestamp, program, pid, message = match.groups()
-    stamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    if stamp.tzinfo is None:
-        raise ValueError("timestamp has no UTC offset")
+    parts = FILE_TIME.fullmatch(timestamp)
+    if not parts:
+        raise ValueError("unsupported or ambiguous file timestamp")
+    # Python 3.10 only accepts fractions of exactly three or six digits.
+    # Validate the offset first, since some versions normalize invalid minutes.
+    seconds, fraction, zone = parts.groups("")
+    stamp = datetime.fromisoformat(f"{seconds}.{fraction:0<6}{'+00:00' if zone == 'Z' else zone}")
     return stamp.astimezone(UTC), program, pid, message
 
 
+def sudo_event(message):
+    event = re.fullmatch(r"\s*[^:\s;=]+\s*:\s*(.+)", message)
+    if not event:
+        return "review"
+    # Only the result immediately after the actor can express a refusal.
+    body = event[1]
+    if SUDO_DENIAL.fullmatch(body.partition(";")[0].strip()):
+        return "sudo-denied"
+    seen = set()
+    for field in body.split(";"):
+        key, _, value = field.strip().partition("=")
+        if not value.strip():
+            return "review"
+        if key == "COMMAND":
+            return "sudo-command"
+        if key not in SUDO_FIELDS or key in seen:
+            return "review"
+        seen.add(key)
+    return "review"
+
+
 def classify(program, message):
-    # A sudo denial can include COMMAND=. Read the result before that field.
-    header = message.partition("COMMAND=")[0] if program in {"sudo", "sudo-i"} else message
-    session = PAM_SESSION.match(header)
+    session = PAM_SESSION.match(message)
     if session:
         service, action = session.groups()
         kind = "sudo-session" if service in {"sudo", "sudo-i"} else "session"
         return f"{kind}-{action}"
 
-    auth = PAM_AUTH.match(header)
+    auth = PAM_AUTH.match(message)
     if auth:
         kind = "sudo-auth" if program in {"sudo", "sudo-i"} else "auth"
         return f"{kind}-{auth[1]}"
@@ -74,20 +134,8 @@ def classify(program, message):
     elif program == "login":
         if message.startswith("FAILED LOGIN"):
             return "auth-failure"
-    else:
-        if re.search(
-            r"incorrect password attempt|not in sudoers|not authorized on host|"
-            r"command not allowed|password is required|authentication failure|"
-            r"not allowed to set the following environment variables",
-            header,
-            re.IGNORECASE,
-        ):
-            return "sudo-denied"
-        if re.match(
-            r"^\s*[^:\s;]+\s*:\s*(?:TTY|CHROOT|PWD|USER|GROUP|TSID|ENV|COMMAND)=",
-            message,
-        ) and re.search(r"\sCOMMAND=", message):
-            return "sudo-command"
+    elif program in {"sudo", "sudo-i"}:
+        return sudo_event(message)
     return "review"
 
 
@@ -101,8 +149,8 @@ def extent(first, last):
 
 def review(lines, source, start, end):
     read_record = journal_record if source == "journal" else file_record
-    first = last = reviewed_first = reviewed_last = None
-    unreadable = unclassified = reviewed = timestamped = 0
+    first = last = reviewed_first = reviewed_last = usable_first = usable_last = None
+    unreadable = unclassified = unknown_source = reviewed = timestamped = 0
     counts = Counter()
     for line in lines:
         if not line.strip() or (source == "journal" and line.strip() == "-- No entries --"):
@@ -120,10 +168,15 @@ def review(lines, source, start, end):
         reviewed += 1
         reviewed_first = min(reviewed_first, stamp) if reviewed_first is not None else stamp
         reviewed_last = max(reviewed_last, stamp) if reviewed_last is not None else stamp
-        if not isinstance(program, str) or program not in PROGRAMS:
+        if program is None:
+            unknown_source += 1
             continue
-        if not isinstance(message, str):
+        if program in PROGRAMS and (not isinstance(message, str) or not message.strip()):
             unclassified += 1
+            continue
+        usable_first = min(usable_first, stamp) if usable_first is not None else stamp
+        usable_last = max(usable_last, stamp) if usable_last is not None else stamp
+        if program not in PROGRAMS:
             continue
         category = classify(program, message)
         counts[category] += 1
@@ -136,11 +189,18 @@ def review(lines, source, start, end):
     print(f"Requested UTC interval: {utc_text(start)} inclusive to {utc_text(end)} exclusive")
     print(f"Timestamped input records: {timestamped}; observed extent: {extent(first, last)}")
     print(f"Window records: {reviewed}; observed extent: {extent(reviewed_first, reviewed_last)}")
+    usable = reviewed - unclassified - unknown_source
+    print(f"Usable window records: {usable}; observed extent: {extent(usable_first, usable_last)}")
     print(f"Unusable input records: {unreadable}; scoped records without text: {unclassified}")
-    if unreadable or unclassified:
+    print(f"Window records with unknown or ambiguous source: {unknown_source}")
+    if unreadable or unclassified or unknown_source:
         print("Partial evidence: unusable records could not be reviewed.")
     if not reviewed:
         print("No usable timestamped records in the requested window; activity is unknown.")
+    elif not counts and unclassified:
+        print("Scoped records lack usable message text; their outcomes are unknown.")
+    elif not counts and (unknown_source or unreadable):
+        print("Incomplete evidence; scoped activity is unknown.")
     elif not counts:
         print("No scoped messages matched in the usable window records.")
     else:
@@ -156,12 +216,18 @@ def main():
     parser.add_argument("start", type=utc_argument)
     parser.add_argument("end", type=utc_argument)
     parser.add_argument("snapshot", type=Path, nargs="?")
-    args = parser.parse_args()
+    # Help is a standalone request. Reject option tokens before argparse
+    # can exit for help or consume a literal "--" as a separator.
+    argv = sys.argv[1:]
+    if argv not in (["-h"], ["--help"]) and any(arg.startswith("-") for arg in argv):
+        parser.error("use a UTC timestamp for each bound and prefix dash-leading filenames with ./")
+    args = parser.parse_args(argv)
     if args.start >= args.end:
         parser.error("start must be earlier than end")
     if args.source == "window":
         if args.snapshot is not None:
             parser.error("window does not take a snapshot")
+        print(f"validated {utc_text(args.start)} {utc_text(args.end)}")
         return
     if args.snapshot is None:
         parser.error("a snapshot is required for journal and auth-log review")

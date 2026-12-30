@@ -316,6 +316,8 @@ MARKDOWN
 run_case 'Valid anchors, angle and reference links; code and comments ignored' 0 ', 0 broken' education_fixture
 
 cd -- "$root"
+run_case 'Journal coverage, timestamps and sudo event structure' 0 OK python3 -B scripts/test-review-auth-logs.py
+cat "$scratch/output"
 review="$root/scripts/review-auth-logs.py"
 start=2026-12-23T09:00:00Z
 end=2026-12-23T09:30:00Z
@@ -399,11 +401,37 @@ run_case 'Retained file evidence outside the requested window' 0 'No usable time
 run_case 'Empty journal read is an unknown activity window' 0 'activity is unknown' python3 "$review" journal "$start" "$end" "$scratch/empty-journal"
 printf 'Dec 23 09:10:00 vm-A login[101]: pam_unix(login:session): session opened for user learner\n' > "$scratch/legacy-log"
 run_case 'Yearless auth.log is reported as unusable' 0 'Unusable input records: 1' python3 "$review" auth-log "$start" "$end" "$scratch/legacy-log"
+cat > "$scratch/fractional" <<'LOG'
+2026-12-23T10:00:00.1+01:00 vm login[1]: first
+2026-12-23T08:29:59.99999-01:00 vm login[2]: last
+2026-12-23T09:30:00.0Z vm login[3]: end
+2026-12-23T10:00:00+00:60 vm login[4]: bad offset
+2026-12-23T09:00:00.1234567Z vm login[5]: unsupported precision
+2026-12-23T09:00:01 vm login[6]: missing zone
+LOG
+run_case 'Fractional seconds with offsets and exclusive end on Python 3.10+' 0 \
+  'Window records: 2; observed extent: 2026-12-23T09:00:00.100000Z to 2026-12-23T09:29:59.999990Z' \
+  python3 "$review" auth-log "$start" "$end" "$scratch/fractional"
+run_case 'Invalid offset, unsupported precision and missing zone are gaps' 0 'Unusable input records: 3' \
+  python3 "$review" auth-log "$start" "$end" "$scratch/fractional"
+printf '%s\n' '{"__REALTIME_TIMESTAMP":1798017000000000.5,"_COMM":"login","MESSAGE":"sample"}' > "$scratch/bad-stamp"
+run_case 'Invalid journal receipt time cannot become usable evidence' 0 'activity is unknown' \
+  python3 "$review" journal "$start" "$end" "$scratch/bad-stamp"
 printf '%s\n' '{"__REALTIME_TIMESTAMP":"1798017000000000","_COMM":"login","MESSAGE":[1,2]}' '{' > "$scratch/partial-journal"
 run_case 'Malformed journal line and non-text message are reported' 0 'Unusable input records: 1; scoped records without text: 1' python3 "$review" journal "$start" "$end" "$scratch/partial-journal"
+run_case 'Non-text scoped messages are unknown outcomes' 0 'their outcomes are unknown' \
+  python3 "$review" journal "$start" "$end" "$scratch/partial-journal"
 run_case 'Missing snapshot is unavailable' 1 'Snapshot unavailable:' python3 "$review" journal "$start" "$end" "$scratch/missing.jsonl"
 run_case 'Ill-formed requested time is rejected' 2 'use a UTC timestamp' python3 "$review" journal '2026-12-23 09:00' "$end" "$console"
 run_case 'Non-increasing review window is rejected' 2 'start must be earlier than end' python3 "$review" journal "$end" "$start" "$console"
+run_case 'Missing bound fails validation' 2 'required' python3 "$review" window "$start"
+run_case 'Hour 24 is invalid for review bounds' 2 'use a UTC timestamp' python3 "$review" window '2026-12-22T24:00:00Z' "$end"
+for opt in -h --help; do
+  run_case "Standalone $opt shows help" 0 'usage:' python3 "$review" "$opt"
+  for source in journal auth-log; do
+    run_case "$source rejects $opt as a bound" 2 'use a UTC timestamp' python3 "$review" "$source" "$start" "$opt" "$auth"
+  done
+done
 
 # Exercise the actual lab fences. The fake reader can emit partial output before
 # failing so the test can verify that the classifier never reviews it.
@@ -424,7 +452,7 @@ for title in '## Step 1: Fix the Review Window and Check Log Coverage' \
   [[ -s "$scratch/$snippet.sh" ]]
 done
 
-mkdir "$scratch/capture" "$scratch/mock"
+mkdir "$scratch/mock"
 cat > "$scratch/mock/sudo" <<'SHIM'
 #!/usr/bin/env bash
 if [[ -n "${reader_trace:-}" ]]; then
@@ -452,6 +480,11 @@ cat > "$scratch/mock/date" <<'SHIM'
 printf '%s\n' "$collection_clock"
 SHIM
 chmod +x "$scratch/mock/sudo" "$scratch/mock/date"
+for utility in bash cat mktemp python3 ln mkdir mkfifo chmod; do
+  ln -s "$(command -v "$utility")" "$scratch/mock/$utility"
+done
+sed -n '/^if window_ready; then$/,/^fi$/p' "$lab" > "$scratch/inventory.sh"
+[[ -s "$scratch/inventory.sh" ]]
 
 replay_window() {
   local kind="$1" requested_start="$2" requested_end="$3" clock="$4" read_sources="$5"
@@ -459,10 +492,13 @@ replay_window() {
   learner_home=$(mktemp -d "$scratch/learner.XXXXXX") || return
   mkdir "$learner_home/prior-capture" || return
   printf '%s\n' "$kind" "$requested_start" "$requested_end" |
-    env PATH="$scratch/mock:$PATH" TZ=Pacific/Honolulu HOME="$learner_home" collection_clock="$clock" \
+    env PATH="$scratch/mock" TZ=Pacific/Honolulu HOME="$learner_home" collection_clock="$clock" \
       capture="$learner_home/prior-capture" reader_trace="$learner_home/readers" read_status=0 \
       auth="$auth" console="$journal" "$bash_bin" -c '
+        if [[ "$6" == unrelated ]]; then python3() { echo usage; }; fi
         source "$1"
+        if [[ "$6" == changed ]]; then end=--help; fi
+        if [[ "$6" != normal ]]; then source "$5"; fi
         if [[ "$4" == read ]]; then
           source "$2"
           source "$3"
@@ -470,7 +506,13 @@ replay_window() {
         if [[ -d "$capture" ]]; then
           printf "Capture ready.\n"
         fi
-      ' lab02 "$scratch/window.sh" "$scratch/journal.sh" "$scratch/auth-log.sh" "$read_sources" || return
+      ' lab02 "$scratch/window.sh" "$scratch/journal.sh" "$scratch/auth-log.sh" "$read_sources" \
+        "$scratch/inventory.sh" "${6:-normal}" || return
+  if [[ "${6:-normal}" != normal ]]; then
+    local created=("$learner_home"/.arm-secnet-lab02.*)
+    [[ ! -e "${created[0]}" || "$6" == changed ]] || return 1
+    [[ ! -e "${created[0]}/journal.jsonl" && ! -e "${created[0]}/auth.log" ]] || return 1
+  fi
   if [[ -f "$learner_home/readers" ]]; then
     printf 'Readers invoked: %s\n' "$(paste -sd ',' "$learner_home/readers")"
   fi
@@ -491,16 +533,24 @@ check_assigned_replay() {
 
 check_rejected_window() {
   local result
-  result=$(replay_window "$1" "$2" "$3" 2026-12-23T09:35:00Z read 2>&1) || return
+  result=$(replay_window "$1" "$2" "$3" 2026-12-23T09:35:00Z read "${4:-invalid}" 2>&1) || return
   printf '%s\n' "$result"
   [[ "$result" == *'Journal read skipped.'* && "$result" == *'Active auth.log read skipped.'* &&
-    "$result" != *'Capture ready.'* && "$result" != *'Readers invoked:'* ]]
+    "$result" == *'Coverage inventory skipped.'* && "$result" != *'Readers invoked:'* ]]
 }
 
 run_case 'Assigned window survives two clocks and both documented readers' 0 'Collection started: 2026-12-23T10:10:00Z' check_assigned_replay
 run_case 'Self-selected window accepts a recorded explicit end' 0 "End: $end (excluded)" replay_window self-selected "$start" "$end" 2026-12-23T09:35:00Z skip
 run_case 'Only a self-selected blank end uses the UTC collection clock' 0 'End: 2026-12-23T09:35:00Z (excluded)' replay_window self-selected "$start" '' 2026-12-23T09:35:00Z skip
 run_case 'Assigned blank end stops both readers' 0 'use a UTC timestamp' check_rejected_window assigned "$start" ''
+run_case 'Blank start stops both readers' 0 'use a UTC timestamp' check_rejected_window assigned '' "$end"
+for opt in --help -h -- --other; do
+  run_case "Window validation rejects $opt" 2 'use a UTC timestamp' python3 "$review" window "$opt" "$end"
+  run_case "Start $opt stops both readers" 0 'use a UTC timestamp' check_rejected_window assigned "$opt" "$end"
+  run_case "End $opt stops both readers" 0 'use a UTC timestamp' check_rejected_window assigned "$start" "$opt"
+done
+run_case 'Unrelated successful output cannot authorize reads' 0 'read skipped' check_rejected_window assigned "$start" "$end" unrelated
+run_case 'Changed bounds invalidate collection' 0 'read skipped' check_rejected_window assigned "$start" "$end" changed
 run_case 'Impossible calendar date stops both readers' 0 'use a UTC timestamp' check_rejected_window assigned 2026-02-30T09:00:00Z "$end"
 run_case 'Offset spelling stops both readers until converted to canonical UTC' 0 'use a UTC timestamp' check_rejected_window assigned "$start" '2026-12-23T10:30:00+01:00'
 run_case 'Equal bounds stop both readers' 0 'start must be earlier than end' check_rejected_window assigned "$start" "$start"
@@ -508,15 +558,73 @@ run_case 'Reversed bounds stop both readers' 0 'start must be earlier than end' 
 run_case 'Unknown window type stops both readers' 0 'Choose assigned or self-selected.' check_rejected_window other "$start" "$end"
 
 mock_collection() {
-  local source="$1" status="$2" result
-  result=$(env PATH="$scratch/mock:$PATH" start="$start" end="$end" capture="$scratch/capture" \
-    auth="$auth" console="$console" read_status="$status" "$bash_bin" "$scratch/$source.sh" 2>&1) || return
+  local source="$1" status="$2" kind="${3:-new}" result home file_name=auth.log
+  [[ "$source" != journal ]] || file_name=journal.jsonl
+  local launcher=(env)
+  if command -v timeout >/dev/null; then launcher=(timeout 10 env); fi
+  home=$(mktemp -d "$scratch/home.XXXXXX") || return
+  result=$(printf '%s\n' assigned "$start" "$end" |
+    "${launcher[@]}" PATH="$scratch/mock" HOME="$home" collection_clock="$end" reader_trace="$home/readers" \
+      auth="$auth" console="$console" read_status="$status" "$bash_bin" -c '
+        umask 022
+        source "$1"
+        [[ -d "$capture" ]] || exit 1
+        path="$capture/$3"
+        case "$4" in
+          regular) echo original > "$path" ;;
+          directory) mkdir "$path" ;;
+          fifo) mkfifo "$path" ;;
+          device-link) ln -s /dev/null "$path" ;;
+          dangling) ln -s missing "$path" ;;
+          symlink) echo original > "$capture/original" && ln -s original "$path" ;;
+          public) chmod 755 "$capture" ;;
+        esac || exit 1
+        if [[ "$4" == race ]]; then
+          source "$2" &
+          first=$!
+          source "$2"
+          wait "$first"
+        else
+          source "$2"
+        fi
+      ' lab02 "$scratch/window.sh" "$scratch/$source.sh" "$file_name" "$kind" 2>&1) || return
   printf '%s\n' "$result"
-  if [[ "$status" -ne 0 ]] && [[ "$result" == *'Window records:'* ]]; then
-    return 1
+  local folders=("$home"/.arm-secnet-lab02.*)
+  local folder="${folders[0]}"
+  [[ "${#folders[@]}" == 1 && -d "$folder" ]] || return 1
+  if [[ "$kind" != new && "$kind" != race ]]; then
+    [[ ! -e "$home/readers" && ! -e "$folder/missing" && "$result" != *'Window records:'* ]] || return 1
+    if [[ "$kind" == regular || "$kind" == symlink ]]; then
+      [[ "$(cat "$folder/$file_name")" == original ]] || return 1
+    fi
+    return 0
   fi
+  [[ "$(wc -l < "$home/readers")" -eq 1 ]] || return 1
+  if [[ "$status" -ne 0 ]]; then
+    [[ "$result" != *'Window records:'* && "$result" != *'classifier exit:'* ]]
+    return
+  fi
+  if [[ "$kind" == race ]]; then
+    [[ "$result" == *'evidence unavailable'* && "$result" == *'classifier exit: 0'* ]] || return 1
+  fi
+  python3 - "$folder" <<'PY'
+from pathlib import Path
+import stat
+import sys
+
+folder = Path(sys.argv[1])
+snapshot, = folder.iterdir()
+if folder.stat().st_mode != stat.S_IFDIR | 0o700 or snapshot.lstat().st_mode != stat.S_IFREG | 0o600:
+    sys.exit("Expected a private directory and regular snapshot")
+PY
 }
 
+for source in journal auth-log; do
+  for kind in regular directory fifo device-link dangling symlink public; do
+    run_case "$source refuses $kind destination before invoking reader" 0 'evidence unavailable' mock_collection "$source" 0 "$kind"
+  done
+  run_case "$source concurrent collection creates one private snapshot" 0 'classifier exit: 0' mock_collection "$source" 0 race
+done
 run_case 'Lab command collects and classifies the console journal fixture' 0 '[session-opened] login[101]' mock_collection journal 0
 run_case 'Lab command collects and classifies the active file fixture' 0 '[sudo-denied] sudo[106]' mock_collection auth-log 0
 run_case 'Failed journal read cannot become a no-match result' 0 'Journal evidence unavailable (read exit 13)' mock_collection journal 13
@@ -534,7 +642,9 @@ from markdown_it import MarkdownIt
 root, bash = Path(sys.argv[1]), sys.argv[2]
 parser = MarkdownIt("commonmark")
 bash_blocks = python_blocks = 0
-for path in sorted((root / "docs/labs").glob("lab-0[4-8]-*.md")):
+for path in sorted((root / "docs").glob("*/*.md")):
+    if path.parent.name not in {"labs", "education", "setup"}:
+        continue
     for token in parser.parse(path.read_text(encoding="utf-8")):
         if token.type != "fence" or token.info != "bash":
             continue
@@ -548,16 +658,135 @@ for path in sorted((root / "docs/labs").glob("lab-0[4-8]-*.md")):
             python_blocks += 1
 if not (bash_blocks and python_blocks):
     sys.exit("Missing Bash or embedded Python procedure examples")
-print(f"ARM-P02 procedure syntax: {bash_blocks} Bash blocks and {python_blocks} embedded Python blocks")
+print(f"Procedure syntax: {bash_blocks} Bash blocks and {python_blocks} embedded Python blocks")
 PY
 }
 
 network_lab="$root/scripts/isolated-network-lab.sh"
-run_case 'New lab procedure Bash and embedded Python syntax' 0 'ARM-P02 procedure syntax:' check_curriculum_syntax
+run_case 'Setup, education and all lab procedure syntax' 0 'Procedure syntax:' check_curriculum_syntax
 cat "$scratch/output"
 run_case 'Isolated network helper rejects an unknown mode' 1 'usage: sudo bash -p' "$bash_bin" -p "$network_lab" other
 run_case 'Isolated network helper rejects direct entry outside its PID namespace' 1 'the private PID and network namespace checks failed' \
   "$bash_bin" -p "$network_lab" --inside firewall "$scratch"
+
+# Exercise only discovery and output checks. No privilege, network access or capture.
+sed -n -e '/^set -euo pipefail$/p' -e '/^fail() {/,/^}/p' -e '/^owns_listener() {/,/^}/p' -e '/^show_headers() {/,/^}/p' \
+  -e '/^decode_headers() {/,/^}/p' -e '/^executable_dependency() {/,/^}/p' \
+  "$network_lab" > "$scratch/observations.sh"
+dependency_check() (
+  source "$scratch/observations.sh"
+  PATH="$scratch/dependencies"
+  if executable_dependency "$1"; then echo suitable; else echo rejected; return 1; fi
+)
+mkdir "$scratch/dependencies"
+mkfifo "$scratch/dependencies/pipe"
+chmod 700 "$scratch/dependencies/pipe"
+ln -s pipe "$scratch/dependencies/pipe-link"
+printf '#!/bin/sh\nexit 1\n' > "$scratch/dependencies/regular"
+chmod 700 "$scratch/dependencies/regular"
+ln -s regular "$scratch/dependencies/tool"
+run_case 'Helper discovers a regular executable without running it' 0 suitable dependency_check regular
+run_case 'Helper accepts a symlink to a regular executable' 0 suitable dependency_check tool
+run_case 'Helper refuses an executable FIFO' 1 rejected dependency_check pipe
+run_case 'Helper refuses a symlink to a FIFO' 1 rejected dependency_check pipe-link
+listener_check() (
+  source "$scratch/observations.sh"
+  if owns_listener "$1" 123; then echo owned; else echo rejected; return 1; fi
+)
+row='LISTEN 0 5 127.0.0.1:18080 0.0.0.0:* users:(("python3",pid=123,fd=3))'
+run_case 'Isolated listener address and owner agree' 0 owned listener_check "$row"
+run_case 'Padded listener with versioned Python name' 0 owned listener_check \
+  $' LISTEN  0\t128  127.0.0.1:18080   0.0.0.0:*  users:(("python3.10",pid=123,fd=12))  '
+run_case 'Loopback in peer field only' 1 rejected listener_check \
+  'LISTEN 0 5 0.0.0.0:18080 127.0.0.1:18080 users:(("python3",pid=123,fd=3))'
+run_case 'Process name cannot supply owner PID' 1 rejected listener_check \
+  'LISTEN 0 5 127.0.0.1:18080 0.0.0.0:* users:(("pid=123,",pid=321,fd=3))'
+run_case 'Multiple process owners' 1 rejected listener_check \
+  'LISTEN 0 5 127.0.0.1:18080 0.0.0.0:* users:(("python3",pid=123,fd=3),("other",pid=4,fd=5))'
+run_case 'Missing ownership tuple' 1 rejected listener_check "${row%%users:*}"
+run_case 'Malformed ownership tuple' 1 rejected listener_check "${row/fd=3/fd=}"
+run_case 'Unexpected ownership suffix' 1 rejected listener_check "$row pid=123,"
+run_case 'Wrong socket state' 1 rejected listener_check "${row/LISTEN/ESTAB}"
+run_case 'Different PID with a common prefix' 1 rejected listener_check "${row/123/1234}"
+run_case 'Non-loopback suffix cannot match loopback' 1 rejected listener_check "${row/127/1127}"
+run_case 'Separate listener rows cannot establish ownership' 1 rejected listener_check \
+  "${row/123/321}"$'\n'"${row/127.0.0.1/0.0.0.0}"
+header_check() (
+  local status="$1" rows="$2"
+  tcpdump() {
+    [[ "$*" == '-nn -tttt -r -' ]] || return 64
+    printf '%s' "$rows"
+    return "$status"
+  }
+  set +o pipefail
+  source "$scratch/observations.sh"
+  PATH="$scratch/empty-path"
+  decode_headers
+)
+rows=$'first\nsecond\nthird\nfourth\n'
+run_case 'Four decoded rows still require learner interpretation' 0 fourth header_check 0 "$rows"
+run_case 'Short decode cannot report successful capture' 1 'expected four decoded packet rows, got 3' \
+  header_check 0 $'first\nsecond\nthird\n'
+run_case 'Four blank rows' 1 'blank decoded' header_check 0 $'\n\n\n\n'
+run_case 'Whitespace row in otherwise complete output' 1 'blank decoded' header_check 0 $'1\n \t\n3\n4\n'
+run_case 'Partial final row' 1 'unterminated' header_check 0 $'1\n2\n3\n4'
+run_case 'Trailing partial data after four rows' 1 'unterminated' header_check 0 "${rows}partial"
+run_case 'Extra full row' 1 'got 5' header_check 0 "$rows"$'fifth\n'
+run_case 'Decoder failure after four rows propagates' 17 fourth header_check 17 "$rows"
+
+# Run the documented privilege and policy checks against shell functions
+# with an empty command path. No real sudo or lab helper can be invoked.
+for mode in firewall capture; do
+  case "$mode" in
+    firewall) page="$root/$lab06" ;;
+    capture) page="$root/docs/labs/lab-07-defensive-packet-analysis.md" ;;
+  esac
+  sed -n '/^if sudo -v; then$/,/^fi$/p' "$page" > "$scratch/$mode.sh"
+done
+sed -n '/^($/,/^)$/p' "$root/docs/setup/qualification.md" > "$scratch/policy.sh"
+mkdir "$scratch/empty-path"
+probe_privilege() (
+  local mode="$1" authorization="$2" helper="$3" calls=
+  sudo() {
+    if [[ "$*" == -v ]]; then
+      calls=v
+      return "$authorization"
+    fi
+    calls="$calls $*"
+    return "$helper"
+  }
+  PATH="$scratch/empty-path"
+  source "$scratch/$mode.sh"
+  if [[ "$authorization" == 0 ]]; then
+    [[ "$calls" == "v bash -p scripts/isolated-network-lab.sh $mode" ]]
+  else
+    [[ "$calls" == v ]]
+  fi
+)
+for mode in firewall capture; do
+  run_case "$mode skips helper on denied authorization" 0 'exit 13). Helper skipped.' probe_privilege "$mode" 13 0
+  run_case "$mode preserves failure status" 0 'Helper exit: 1' probe_privilege "$mode" 0 1
+done
+probe_policy() (
+  local read_status="$1" output status=0
+  sudo() {
+    [[ "$*" == 'nft -n -s list ruleset' ]] || return 64
+    printf 'private fixture\n'
+    return "$read_status"
+  }
+  sha256sum() { read -r line && printf 'fixture-digest  -\n'; }
+  PATH="$scratch/empty-path"
+  output=$(source "$scratch/policy.sh" 2>&1) || status=$?
+  printf '%s\n' "$output"
+  [[ "$output" != *'private fixture'* ]] || return 1
+  if [[ "$read_status" == 0 ]]; then
+    [[ "$status" == 0 && "$output" == *fixture-digest* ]]
+  else
+    [[ "$status" == 1 && "$output" != *fixture-digest* ]]
+  fi
+)
+run_case 'Guest policy comparison with a complete read' 0 'comparison: fixture-digest' probe_policy 0
+run_case 'Failed policy read cannot produce comparison evidence' 0 'unverified (exit 13)' probe_policy 13
 
 run_case 'Readiness checker fixture suite' 0 'OK' python3 -B "$root/scripts/test-check-readiness.py"
 cat "$scratch/output"

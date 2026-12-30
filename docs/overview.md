@@ -4,6 +4,13 @@ ARM-SecNet is an ARM64-first defensive cybersecurity and networking lab toolkit 
 
 The project focuses on building a small, repeatable, and safe Linux security lab using UTM, ARM64 Linux, clear documentation, and beginner-friendly investigation exercises.
 
+For the V2.0 development curriculum, start with the
+[learner guide](education/learner-guide.md). It extends the two baseline
+labs through process, service, network, firewall and packet investigation
+to a guided report. The [compatibility reference](setup/compatibility.md)
+lists the qualification status. The version summaries below describe the
+published milestones.
+
 ## Project Problem
 
 Many cybersecurity and networking learning resources are still designed around x86 systems, VirtualBox, VMware, and older lab setups.

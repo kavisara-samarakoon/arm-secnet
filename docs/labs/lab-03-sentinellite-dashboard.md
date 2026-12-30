@@ -1,6 +1,6 @@
 # Lab 03 — SentinelLite AI Local CLI and Static Dashboard
 
-**Optional · 45–60 minutes after Labs 01 and 02, with prerequisites prepared**
+**Optional · 45–60 minutes after the core, with prerequisites prepared**
 
 See the [learner guide](../education/learner-guide.md) for the core path and submission
 instructions.
@@ -64,7 +64,7 @@ dashboard workflow itself does not send network traffic. Follow the existing
 - Apple Silicon Mac with UTM
 - An authorized Ubuntu ARM64 VM prepared using the
   [VM setup guide](../setup/arm64-linux-vm-setup.md)
-- Python 3.11 or newer, Python virtual-environment support, and Git inside the VM
+- Python 3.11 or newer and virtual-environment support with pip inside the VM. Git is needed for the tagged-source path
 - A writable home directory and temporary directory
 - Network access for downloading the release wheel or trusted source and Python dependencies
 - A graphical browser for manually viewing local HTML, if a dashboard screenshot is needed
@@ -74,7 +74,7 @@ Run inside the Ubuntu VM terminal:
 ```bash
 uname -m
 python3 --version
-git --version
+git --version  # Only for the tagged-source path
 ```
 
 Expect `aarch64` and Python 3.11 or newer. Correct the VM architecture or Python setup
