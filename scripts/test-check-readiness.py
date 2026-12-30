@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import signal
+import socket
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -26,8 +27,19 @@ class ReadinessTests(unittest.TestCase):
         fixture = tempfile.TemporaryDirectory()
         self.addCleanup(fixture.cleanup)
         self.root = Path(fixture.name)
-        self.commands = {command for _, group in readiness.CORE_COMMANDS for command in group.split()}
-        self.commands.update(("journalctl", "systemctl", "git"))
+        self.user_bin = self.root / "bin"
+        self.helper_bin = self.root / "sbin"
+        self.user_bin.mkdir()
+        self.helper_bin.mkdir()
+        self.target = self.root / "tool"
+        self.target.write_text(f'#!/bin/sh\n: > "{self.root}/executed"\n')
+        self.target.chmod(0o700)
+        names = {name for _, group in readiness.CORE_COMMANDS + readiness.HELPER_COMMANDS
+                 for name in group.split()}
+        names.update("journalctl systemctl git hostnamectl sha256sum dpkg-query lsns env".split())
+        for directory in (self.user_bin, self.helper_bin):
+            for name in names:
+                (directory / name).symlink_to(self.target)
         self.modules = {"venv", "ensurepip"}
         self.put("etc/os-release", "ID=ubuntu\nPRETTY_NAME=private-fixture-name\n")
         self.put("proc/1/comm", "systemd\n")
@@ -50,13 +62,15 @@ class ReadinessTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             (path / "permission-probe").stat()
 
-    def check(self, *args, platform="linux", arch="aarch64", version=(3, 11), module_error=None):
+    def check(self, *args, platform="linux", arch="aarch64", version=(3, 11), module_error=None, uid=1000):
         output = io.StringIO()
         with (
             patch.object(readiness.sys, "platform", platform),
             patch.object(readiness.sys, "version_info", version),
             patch.object(readiness.os, "uname", return_value=SimpleNamespace(machine=arch)),
-            patch.object(readiness.shutil, "which", side_effect=lambda name: name if name in self.commands else None),
+            patch.object(readiness.os, "geteuid", return_value=uid),
+            patch.dict(os.environ, PATH=str(self.user_bin)),
+            patch.object(readiness, "HELPER_PATH", str(self.helper_bin)),
             patch.object(readiness, "find_spec", side_effect=module_error or (lambda name: name in self.modules)),
             redirect_stdout(output),
             redirect_stderr(output),
@@ -70,9 +84,11 @@ class ReadinessTests(unittest.TestCase):
             finally:
                 signal.alarm(0)
                 signal.signal(signal.SIGALRM, previous)
+        self.assertFalse((self.root / "executed").exists())
         return status, output.getvalue()
 
     def test_guest_prerequisites_pass_with_manual_checks(self):
+        self.assertEqual(readiness.HELPER_PATH, "/usr/sbin:/usr/bin:/sbin:/bin")
         status, output = self.check()
         self.assertEqual(status, 0)
         self.assertIn("[PASS] ARM64 Linux", output)
@@ -81,8 +97,94 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("[UNVERIFIED] For Labs 06–07", output)
         self.assertNotIn("Optional Lab 03", output)
 
+    def test_command_targets_on_both_paths(self):
+        fifo = self.root / "pipe"
+        os.mkfifo(fifo)
+        fifo.chmod(0o700)
+        for directory, name, label in ((self.user_bin, "sudo", "user"), (self.helper_bin, "nft", "helper")):
+            path = directory / name
+            path.unlink()
+            for kind in ("fifo", "fifo-link", "socket", "directory", "dangling", "loop", "nonexec", "device"):
+                with self.subTest(command=name, kind=kind):
+                    if kind == "fifo":
+                        os.mkfifo(path)
+                        path.chmod(0o700)
+                    elif kind == "socket":
+                        with socket.socket(socket.AF_UNIX) as sock:
+                            sock.bind(str(path))
+                        path.chmod(0o700)
+                    elif kind == "directory":
+                        path.mkdir()
+                    elif kind == "nonexec":
+                        path.touch(mode=0o600)
+                    else:
+                        path.symlink_to({"fifo-link": fifo, "dangling": "missing",
+                                         "loop": path, "device": "/dev/null"}[kind])
+                    status, output = self.check()
+                    self.assertEqual(status, 1)
+                    self.assertIn(f"missing from {label} PATH: {name}", output)
+                    if kind == "directory":
+                        path.rmdir()
+                    else:
+                        path.unlink()
+            path.write_bytes(self.target.read_bytes())
+            path.chmod(0o700)
+            self.assertEqual(self.check()[0], 0)
+
+    def test_uninspectable_commands(self):
+        self.put("restricted/tool")
+        (self.root / "restricted/tool").chmod(0o700)
+        for path in (self.user_bin / "sudo", self.helper_bin / "nft"):
+            path.unlink()
+            path.symlink_to(self.root / "restricted/tool")
+        self.block_directory("restricted")
+        status, output = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("missing from user PATH: sudo", output)
+        self.assertIn("missing from helper PATH: nft", output)
+        self.assertNotIn(str(self.root), output)
+
+    def test_lookup_errors_and_invalid_paths(self):
+        self.assertFalse(readiness.executable("test", "bad\x00path"))
+        with patch.object(readiness.shutil, "which", return_value=str(self.root / "vanished")):
+            self.assertFalse(readiness.executable("test"))
+
+    def test_support_tools_are_separate_from_core_execution(self):
+        for name in ("hostnamectl", "sha256sum", "git", "dpkg-query"):
+            (self.user_bin / name).unlink()
+        for name in ("lsns", "env", "ls"):
+            (self.helper_bin / name).unlink()
+        status, output = self.check()
+        self.assertEqual(status, 0)
+        for warning in ("user PATH: hostnamectl", "system PATH: lsns, env, ls",
+                        "user PATH: sha256sum", "user PATH: git, dpkg-query"):
+            self.assertIn(warning, output)
+
+    def test_unsuitable_journal_tool_cannot_supply_missing_log_source(self):
+        (self.root / "var/log/auth.log").unlink()
+        journal = self.user_bin / "journalctl"
+        journal.unlink()
+        os.mkfifo(journal)
+        journal.chmod(0o700)
+        status, output = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("neither journalctl nor an active auth.log", output)
+        self.assertNotIn("[PASS] systemd PID 1", output)
+
+    def test_pid_one_record_has_at_most_one_trailing_newline(self):
+        for record in ("systemd", "systemd\n", "systemd\n\n", "systemd\r\n", "systemd\nother\n"):
+            with self.subTest(record=record):
+                self.put("proc/1/comm", record)
+                status, output = self.check()
+                self.assertEqual(status, 0)
+                if record in ("systemd", "systemd\n"):
+                    self.assertIn("[PASS] systemd PID 1", output)
+                else:
+                    self.assertIn("[UNVERIFIED] Could not inspect PID 1", output)
+                    self.assertNotIn("[PASS] systemd PID 1", output)
+
     def test_host_does_not_try_guest_checks(self):
-        self.commands.clear()
+        self.user_bin.rename(self.root / "absent")
         status, output = self.check("--with-sentinellite", platform="darwin", arch="arm64")
         self.assertEqual(status, 0)
         self.assertIn("Apple Silicon macOS host", output)
@@ -197,20 +299,60 @@ class ReadinessTests(unittest.TestCase):
                 helper.unlink()
 
     def test_missing_core_commands_and_helper(self):
-        self.commands.difference_update(("sudo", "nft", "tcpdump"))
+        (self.user_bin / "sudo").unlink()
+        (self.helper_bin / "nft").unlink()
+        (self.helper_bin / "tcpdump").unlink()
         (self.root / "scripts/review-auth-logs.py").unlink()
         status, output = self.check()
         self.assertEqual(status, 1)
-        for tool in ("sudo", "nft", "tcpdump"):
-            self.assertIn(f"missing from PATH: {tool}", output)
+        self.assertIn("missing from user PATH: sudo", output)
+        for tool in ("nft", "tcpdump"):
+            self.assertIn(f"missing from helper PATH: {tool}", output)
         self.assertIn("Missing lab helper files: review-auth-logs.py", output)
         self.assertIn("Prepare Missing Tools", output)
 
     def test_missing_rm_blocks_isolated_labs(self):
-        self.commands.remove("rm")
+        (self.helper_bin / "rm").unlink()
         status, output = self.check()
         self.assertEqual(status, 1)
-        self.assertIn("[FAIL] Labs 06–07: missing from PATH: rm", output)
+        self.assertIn("[FAIL] Labs 06–07: missing from helper PATH: rm", output)
+
+    def test_root_cannot_qualify_regular_user_access(self):
+        status, output = self.check("--with-sentinellite", uid=0)
+        self.assertEqual(status, 1)
+        self.assertIn("regular lab user without sudo", output)
+        self.assertNotIn("helper files are readable", output)
+
+    def test_debian_sbin_and_journal_only_guest(self):
+        self.put("etc/os-release", "ID=debian\n")
+        (self.user_bin / "nft").unlink()
+        (self.user_bin / "tcpdump").unlink()
+        (self.root / "var/log/auth.log").unlink()
+        status, output = self.check()
+        self.assertEqual(status, 0)
+        self.assertIn("found on helper PATH: nft", output)
+        self.assertIn("[WARN] Lab 02", output)
+        self.assertNotIn("[FAIL]", output)
+
+    def test_user_path_cannot_supply_missing_helper_dependencies(self):
+        for name in ("python3", "nft"):
+            (self.helper_bin / name).unlink()
+        status, output = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("missing from helper PATH: python3", output)
+        self.assertIn("missing from helper PATH: nft", output)
+        for name in ("python3", "nft"):
+            (self.helper_bin / name).symlink_to(self.target)
+        self.assertEqual(self.check()[0], 0)
+
+    def test_missing_learner_tools_are_reported(self):
+        missing = ("ip", "getent", "rmdir")
+        for name in missing:
+            (self.user_bin / name).unlink()
+        status, output = self.check()
+        self.assertEqual(status, 1)
+        for command in missing:
+            self.assertIn(f"missing from user PATH: {command}", output)
 
     def test_core_python_minimum(self):
         status, output = self.check(version=(3, 9))
@@ -219,7 +361,7 @@ class ReadinessTests(unittest.TestCase):
 
     def test_log_file_fallback_in_non_systemd_environment(self):
         self.put("proc/1/comm", "private-init-name\n")
-        self.commands.remove("journalctl")
+        (self.user_bin / "journalctl").unlink()
         status, output = self.check()
         self.assertEqual(status, 0)
         self.assertIn("[WARN] The expected systemd setup", output)
@@ -231,7 +373,7 @@ class ReadinessTests(unittest.TestCase):
         status, output = self.check()
         self.assertEqual(status, 0)
         self.assertIn("Use the documented journal path", output)
-        self.commands.remove("journalctl")
+        (self.user_bin / "journalctl").unlink()
         status, output = self.check()
         self.assertEqual(status, 1)
         self.assertIn("[FAIL] Lab 02: neither journalctl nor an active auth.log", output)
@@ -245,7 +387,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("[UNVERIFIED] Could not inspect PID 1", output)
         self.assertIn("[UNVERIFIED] Lab 02: auth.log metadata is unavailable", output)
-        self.commands.remove("journalctl")
+        (self.user_bin / "journalctl").unlink()
         status, output = self.check()
         self.assertEqual(status, 1)
         self.assertIn("[FAIL] Lab 02: journalctl is absent and auth.log could not be verified", output)
@@ -350,7 +492,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("[PASS] Git was found", output)
         self.assertIn("exposes venv and ensurepip", output)
         self.modules.remove("ensurepip")
-        self.commands.remove("git")
+        (self.user_bin / "git").unlink()
         status, output = self.check("--with-sentinellite", version=(3, 10))
         self.assertEqual(status, 0)
         self.assertIn("[WARN] Git is absent", output)
@@ -360,7 +502,7 @@ class ReadinessTests(unittest.TestCase):
         for expected in (0, 1):
             with self.subTest(core_status=expected):
                 if expected:
-                    self.commands.remove("nft")
+                    (self.helper_bin / "nft").unlink()
                 status, output = self.check("--with-sentinellite", module_error=ImportError("private finder details"))
                 self.assertEqual(status, expected)
                 self.assertIn("[UNVERIFIED] Could not inspect the optional venv and ensurepip modules", output)
